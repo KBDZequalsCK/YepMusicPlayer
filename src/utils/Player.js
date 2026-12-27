@@ -3,13 +3,13 @@ import { getArtist } from '@/api/artist';
 import { trackScrobble, trackUpdateNowPlaying } from '@/api/lastfm';
 import { fmTrash, personalFM } from '@/api/others';
 import { getPlaylistDetail, intelligencePlaylist } from '@/api/playlist';
-import { getLyric, getMP3, getTrackDetail, scrobble } from '@/api/track';
+import { getMP3, getTrackDetail, scrobble } from '@/api/track';
 import store from '@/store';
 import { isAccountLoggedIn } from '@/utils/auth';
 import { normalizeImageUrl } from '@/utils/imageUrl';
 import { invokeProvider } from '@/services/music/remote';
 import { cacheTrackSource, getTrackSource } from '@/utils/db';
-import { isCreateMpris, isCreateTray, isMac } from '@/utils/platform';
+import { isCreateTray, isMac } from '@/utils/platform';
 import { Howl, Howler } from 'howler';
 import shuffle from 'lodash/shuffle';
 import { decode as base642Buffer } from '@/utils/base64';
@@ -287,7 +287,7 @@ export default class {
     this._playing = isPlaying;
     if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
-      if (isCreateMpris || isMac) this._updateMediaSessionPositionState();
+      if (isMac) this._updateMediaSessionPositionState();
     }
     if (isCreateTray) {
       ipcRenderer?.send('updateTrayPlayState', this._playing);
@@ -353,14 +353,6 @@ export default class {
       if (this._howler === null) return;
       this._progress = this._howler.seek();
       localStorage.setItem('playerCurrentTrackTime', this._progress);
-      // macOS clients extrapolate from explicit play, pause and seek anchors.
-      // Periodic Howler samples can be slightly older than that local clock and
-      // make the lyric highlight jump backward. Linux MPRIS still receives the
-      // periodic position below.
-      if (isCreateMpris) this._updateMediaSessionPositionState();
-      if (isCreateMpris) {
-        ipcRenderer?.send('playerCurrentTrackTime', this._progress);
-      }
     }, 1000);
   }
   _getNextTrack() {
@@ -838,49 +830,10 @@ export default class {
 
     navigator.mediaSession.metadata = new window.MediaMetadata(metadata);
     if (isMac) this._publishTouchBarPlayerState(0);
-    if (isCreateMpris) this._updateMediaSessionPositionState();
     // A new track can be announced while Howler still points at the previous
     // track. Publish an explicit zero position so macOS Now Playing clients
     // never inherit the previous track's elapsed time.
     if (isMac) this._updateMediaSessionPositionState(0);
-    if (isCreateMpris) {
-      this._updateMprisState(track, metadata);
-    }
-  }
-  // OSDLyrics 会检测 Mpris 状态并寻找对应歌词文件，所以要在更新 Mpris 状态之前保证歌词下载完成
-  async _updateMprisState(track, metadata) {
-    const epoch = this._playbackEpoch;
-    if (!store.state.settings.enableOsdlyricsSupport) {
-      return ipcRenderer?.send('metadata', metadata);
-    }
-
-    let lyricContent;
-    if (track.source === 'qq') {
-      const result = await invokeProvider('qq', 'track.lyric', {
-        id: String(track.id),
-      });
-      lyricContent = {
-        lrc: { lyric: result.ok ? result.data?.lyric || '' : '' },
-      };
-    } else {
-      lyricContent = await getLyric(track.id);
-    }
-
-    if (epoch !== this._playbackEpoch) return;
-    if (!lyricContent.lrc || !lyricContent.lrc.lyric) {
-      return ipcRenderer?.send('metadata', metadata);
-    }
-
-    ipcRenderer.send('sendLyrics', {
-      track,
-      lyrics: lyricContent.lrc.lyric,
-    });
-
-    ipcRenderer.on('saveLyricFinished', () => {
-      if (epoch === this._playbackEpoch) {
-        ipcRenderer?.send('metadata', metadata);
-      }
-    });
   }
   _updateMediaSessionPositionState(positionOverride) {
     if ('mediaSession' in navigator === false) {
@@ -1121,20 +1074,6 @@ export default class {
         navigator.mediaSession.playbackState = 'none';
       }
     });
-    runWithoutThrow(() => {
-      if (isCreateMpris) {
-        ipcRenderer?.send('metadata', {
-          trackId: 0,
-          artwork: [{ src: '' }],
-          length: 0,
-          title: '',
-          album: '',
-          artist: '',
-          url: '',
-        });
-      }
-      ipcRenderer?.send('playerCurrentTrackTime', 0);
-    });
     return true;
   }
 
@@ -1153,7 +1092,7 @@ export default class {
     const epoch = this._playbackEpoch;
     const actionEpoch = ++this._playPauseEpoch;
     const howler = this._howler;
-    const position = this.seek(null, false);
+    const position = this.seek();
     this._pausePending = Boolean(howler?.playing());
     // Publish the user action immediately. Waiting for Howler's fade callback
     // leaves MediaSession/TouchBar one animation window behind.
@@ -1184,7 +1123,7 @@ export default class {
     if (howler?.playing() && !resumePauseFade) return;
     const epoch = this._playbackEpoch;
     const actionEpoch = ++this._playPauseEpoch;
-    const position = this.seek(null, false);
+    const position = this.seek();
     this._pausePending = false;
 
     if (
@@ -1241,23 +1180,18 @@ export default class {
       this.play();
     }
   }
-  seek(time = null, sendMpris = true) {
+  seek(time = null) {
     if (time !== null && Number.isFinite(Number(time))) {
       const duration = Math.max(0, Number(this.currentTrackDuration) || 0);
       const position = Math.min(duration, Math.max(0, Number(time)));
       this._howler?.seek(position);
       this._progress = position;
       localStorage.setItem('playerCurrentTrackTime', String(position));
-      if (isCreateMpris && sendMpris) {
-        ipcRenderer?.send('seeked', position);
-      }
       // Publish one position update for every explicit seek (UI or system).
-      // The playback timer remains Linux-only to avoid snapping macOS clients
-      // back to a stale Howler sample during normal playback.
-      if (isCreateMpris || isMac) this._updateMediaSessionPositionState();
+      if (isMac) this._updateMediaSessionPositionState();
       if (isMac) this._publishTouchBarPlayerState(position);
       if (this._playing)
-        this._playDiscordPresence(this._currentTrack, this.seek(null, false));
+        this._playDiscordPresence(this._currentTrack, this.seek());
     }
     return this._howler === null ? 0 : this._howler.seek();
   }
@@ -1372,10 +1306,6 @@ export default class {
   sendSelfToIpcMain() {
     if (process.env.IS_ELECTRON !== true) return false;
     let liked = store.state.liked.songs.includes(this.currentTrack.id);
-    ipcRenderer?.send('player', {
-      playing: this.playing,
-      likedCurrentTrack: liked,
-    });
     setTrayLikeState(liked);
   }
 
@@ -1387,15 +1317,9 @@ export default class {
     } else {
       this.repeatMode = 'on';
     }
-    if (isCreateMpris) {
-      ipcRenderer?.send('switchRepeatMode', this.repeatMode);
-    }
   }
   switchShuffle() {
     this.shuffle = !this.shuffle;
-    if (isCreateMpris) {
-      ipcRenderer?.send('switchShuffle', this.shuffle);
-    }
   }
   switchReversed() {
     this.reversed = !this.reversed;

@@ -5,20 +5,12 @@ import {
   protocol,
   BrowserWindow,
   shell,
-  dialog,
   globalShortcut,
   nativeImage,
   nativeTheme,
   screen,
 } from 'electron';
-import {
-  isWindows,
-  isMac,
-  isLinux,
-  isDevelopment,
-  isCreateTray,
-  isCreateMpris,
-} from '@/utils/platform';
+import { isMac, isDevelopment, isCreateTray } from '@/utils/platform';
 import { createProtocol } from 'vue-cli-plugin-electron-builder/lib';
 import { startNeteaseMusicApi } from './electron/services';
 import { initIpcMain } from './electron/ipcMain.js';
@@ -34,8 +26,6 @@ import { EventEmitter } from 'events';
 import express from 'express';
 import expressProxy from 'express-http-proxy';
 import Store from 'electron-store';
-import { createMpris, createDbus } from '@/electron/mpris';
-import { spawn } from 'child_process';
 import path from 'path';
 const clc = require('cli-color');
 const log = text => {
@@ -44,49 +34,6 @@ const log = text => {
 
 app.setPath('userData', path.join(app.getPath('appData'), 'yepmusicplayer'));
 app.setName('YepMusicPlayer');
-
-const closeOnLinux = (e, win, store) => {
-  let closeOpt = store.get('settings.closeAppOption');
-  if (closeOpt !== 'exit') {
-    e.preventDefault();
-  }
-
-  if (closeOpt === 'ask') {
-    dialog
-      .showMessageBox({
-        type: 'info',
-        title: 'Information',
-        cancelId: 2,
-        defaultId: 0,
-        message: '确定要关闭吗？',
-        buttons: ['最小化到托盘', '直接退出'],
-        checkboxLabel: '记住我的选择',
-      })
-      .then(result => {
-        if (result.checkboxChecked && result.response !== 2) {
-          win.webContents.send(
-            'rememberCloseAppOption',
-            result.response === 0 ? 'minimizeToTray' : 'exit'
-          );
-        }
-
-        if (result.response === 0) {
-          win.hide(); //调用 最小化实例方法
-        } else if (result.response === 1) {
-          win = null;
-          app.exit(); //exit()直接关闭客户端，不会执行quit();
-        }
-      })
-      .catch(err => {
-        log(err);
-      });
-  } else if (closeOpt === 'exit') {
-    win = null;
-    app.quit();
-  } else {
-    win.hide();
-  }
-};
 
 class Background {
   constructor() {
@@ -100,7 +47,7 @@ class Background {
     });
     this.neteaseMusicAPI = null;
     this.expressApp = null;
-    this.willQuitApp = !isMac;
+    this.willQuitApp = false;
 
     this.init();
   }
@@ -124,14 +71,6 @@ class Background {
 
     // handle app events
     this.handleAppEvents();
-
-    // disable chromium mpris
-    if (isCreateMpris) {
-      app.commandLine.appendSwitch(
-        'disable-features',
-        'HardwareMediaKeyHandling,MediaSessionService'
-      );
-    }
   }
 
   async initDevtools() {
@@ -143,17 +82,9 @@ class Background {
     }
 
     // Exit cleanly on request from parent process in development mode.
-    if (isWindows) {
-      process.on('message', data => {
-        if (data === 'graceful-exit') {
-          app.quit();
-        }
-      });
-    } else {
-      process.on('SIGTERM', () => {
-        app.quit();
-      });
-    }
+    process.on('SIGTERM', () => {
+      app.quit();
+    });
   }
 
   createExpressApp() {
@@ -193,10 +124,6 @@ class Background {
       minWidth: 1080,
       minHeight: 720,
       titleBarStyle: 'hiddenInset',
-      frame: !(
-        isWindows ||
-        (isLinux && this.store.get('settings.linuxEnableCustomTitlebar'))
-      ),
       title: 'YepMusicPlayer',
       show: false,
       webPreferences: {
@@ -254,9 +181,6 @@ class Background {
 
     this.window = new BrowserWindow(options);
 
-    // hide menu bar on Microsoft Windows and Linux
-    this.window.setMenuBarVisibility(false);
-
     if (process.env.WEBPACK_DEV_SERVER_URL) {
       // Load the url of the dev server if in development mode
       this.window.loadURL(
@@ -285,25 +209,12 @@ class Background {
     this.window.on('close', e => {
       log('window close event');
 
-      if (isLinux) {
-        closeOnLinux(e, this.window, this.store);
-      } else if (isMac) {
-        if (this.willQuitApp) {
-          this.window = null;
-          app.quit();
-        } else {
-          e.preventDefault();
-          this.window.hide();
-        }
+      if (this.willQuitApp) {
+        this.window = null;
+        app.quit();
       } else {
-        let closeOpt = this.store.get('settings.closeAppOption');
-        if (this.willQuitApp && (closeOpt === 'exit' || closeOpt === 'ask')) {
-          this.window = null;
-          app.quit();
-        } else {
-          e.preventDefault();
-          this.window.hide();
-        }
+        e.preventDefault();
+        this.window.hide();
       }
     });
 
@@ -413,26 +324,6 @@ class Background {
       if (this.store.get('settings.enableGlobalShortcut') !== false) {
         registerGlobalShortcut(this.window, this.store);
       }
-
-      // try to start osdlyrics process on start
-      if (this.store.get('settings.enableOsdlyricsSupport')) {
-        await createDbus(this.window);
-        log('try to start osdlyrics process');
-        const osdlyricsProcess = spawn('osdlyrics');
-
-        osdlyricsProcess.on('error', err => {
-          log(`failed to start osdlyrics: ${err.message}`);
-        });
-
-        osdlyricsProcess.on('exit', (code, signal) => {
-          log(`osdlyrics process exited with code ${code}, signal ${signal}`);
-        });
-      }
-
-      // create mpris
-      if (isCreateMpris) {
-        createMpris(this.window);
-      }
     });
 
     app.on('activate', () => {
@@ -447,9 +338,7 @@ class Background {
     });
 
     app.on('window-all-closed', () => {
-      if (!isMac) {
-        app.quit();
-      }
+      // macOS 下关闭所有窗口后保持应用运行，等待 Dock 再次激活
     });
 
     app.on('before-quit', () => {
@@ -465,17 +354,15 @@ class Background {
       globalShortcut.unregisterAll();
     });
 
-    if (!isMac) {
-      app.on('second-instance', () => {
-        if (this.window) {
-          this.window.show();
-          if (this.window.isMinimized()) {
-            this.window.restore();
-          }
-          this.window.focus();
+    app.on('second-instance', () => {
+      if (this.window) {
+        this.window.show();
+        if (this.window.isMinimized()) {
+          this.window.restore();
         }
-      });
-    }
+        this.window.focus();
+      }
+    });
   }
 }
 

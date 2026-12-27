@@ -190,7 +190,6 @@ export default {
     showLibraryDefault: '启动后显示音乐库',
     subTitleDefault: '副标题使用别名',
     enableReversedMode: '启用倒序播放功能 (实验性功能)',
-    enableCustomTitlebar: '启用自定义标题栏 (重启后生效)',
     lyricsBackground: {
       text: '显示歌词背景',
       off: '关闭',
@@ -198,18 +197,6 @@ export default {
       dynamic: '动态（GPU 占用较高）',
     },
     showLyricsTime: '显示当前时间',
-    closeAppOption: {
-      text: '关闭主面板时...',
-      ask: '询问',
-      exit: '退出',
-      minimizeToTray: '最小化到托盘',
-    },
-    enableOsdlyricsSupport: {
-      title: '桌面歌词支持',
-      desc1:
-        '仅 Linux 下生效。启用后会将歌词文件下载到本地，并在开启播放器时尝试拉起 OSDLyrics。',
-      desc2: '请在开启之前确保您已经正确安装了 OSDLyrics。',
-    },
     unm: {
       enable: '启用',
       audioSource: {

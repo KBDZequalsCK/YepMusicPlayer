@@ -4,7 +4,7 @@
 
 ## 项目概况
 
-- **YepMusicPlayer** `0.4.11`：基于 YesPlayMusic 0.4.11 的 macOS 桌面 / 网页音乐播放器，当前只面向并发布 macOS 构建。
+- **YepMusicPlayer** `0.4.11`：基于 YesPlayMusic 0.4.11 的 macOS 桌面 / 网页音乐播放器，当前只面向并发布 macOS 构建；Windows/Linux 平台代码（标题栏、托盘分支、MPRIS/OSDLyrics、win/linux 打包目标与脚本）已移除。
 - 技术栈：Vue 2.6 + Vuex 3 + Vue Router 3 + vue-cli 4（webpack 4）+ Electron 13.6.9 + electron-builder 23 + Howler + Dexie（IndexedDB）。
 - 已实现：网易云音乐（扫码登录、搜索、歌单、专辑、歌手、MV、云盘）、QQ 音乐（扫码登录、平台切换、只读搜索 / 歌单 / 详情）、播放队列、歌词、私人 FM、每日推荐、Last.fm Scrobble、外观与快捷键、Touch Bar / 托盘。
 - 仓库：`https://github.com/KBDZequalsCK/YepMusicPlayer`，分支 `master`。
@@ -13,7 +13,7 @@
 
 - 本机：macOS x86_64（Intel），`node v22.20.0`、`npm 10.9.3`，没有全局 `yarn`；日常用 `npm run ...`。`.nvmrc` 为 14，`package.json engines` 为 `14 || 16`（README 同），但 Node 22 已验证可跑测试、lint 和打包。
 - Node 22 下 webpack 4 构建需要：`NODE_OPTIONS=--openssl-legacy-provider`。
-- 测试（17 个文件 / 145 条，Node 22 实测 145 通过）：
+- 测试（18 个文件 / 150 条，Node 22 实测 150 通过）：
   `node --experimental-vm-modules --test tests/*.test.mjs`
 - Lint：`npm run lint`（0 error，7 条既有 warning 为基线）。
 - 打包 macOS：`NODE_OPTIONS=--openssl-legacy-provider npm run electron:build-mac`

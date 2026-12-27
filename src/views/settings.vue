@@ -292,34 +292,6 @@
           </select>
         </div>
       </div>
-      <div v-if="isElectron && isLinux" class="item">
-        <div class="left">
-          <div class="title">
-            {{ $t('settings.unm.enable') }}
-            <a target="_blank" href="https://github.com/osdlyrics/osdlyrics"
-              >OSDLyrics</a
-            >
-            {{ $t('settings.enableOsdlyricsSupport.title') }}
-          </div>
-          <div class="description">
-            {{ $t('settings.enableOsdlyricsSupport.desc1') }}
-            <br />
-            {{ $t('settings.enableOsdlyricsSupport.desc2') }}
-          </div>
-        </div>
-        <div class="right">
-          <div class="toggle">
-            <input
-              id="enable-osdlyrics-support"
-              v-model="enableOsdlyricsSupport"
-              type="checkbox"
-              name="enable-osdlyrics-support"
-            />
-            <label for="enable-osdlyrics-support"></label>
-          </div>
-        </div>
-      </div>
-
       <section v-if="isElectron" class="unm-configuration">
         <h3>UnblockNeteaseMusic</h3>
         <div class="item">
@@ -526,42 +498,6 @@
       </div>
 
       <h3>{{ $t('settings.others') }}</h3>
-      <div v-if="isElectron && !isMac" class="item">
-        <div class="left">
-          <div class="title"> {{ $t('settings.closeAppOption.text') }} </div>
-        </div>
-        <div class="right">
-          <select v-model="closeAppOption">
-            <option value="ask">
-              {{ $t('settings.closeAppOption.ask') }}
-            </option>
-            <option value="exit">
-              {{ $t('settings.closeAppOption.exit') }}
-            </option>
-            <option value="minimizeToTray">
-              {{ $t('settings.closeAppOption.minimizeToTray') }}
-            </option>
-          </select>
-        </div>
-      </div>
-
-      <div v-if="isElectron && isLinux" class="item">
-        <div class="left">
-          <div class="title"> {{ $t('settings.enableCustomTitlebar') }} </div>
-        </div>
-        <div class="right">
-          <div class="toggle">
-            <input
-              id="enable-custom-titlebar"
-              v-model="enableCustomTitlebar"
-              type="checkbox"
-              name="enable-custom-titlebar"
-            />
-            <label for="enable-custom-titlebar"></label>
-          </div>
-        </div>
-      </div>
-
       <div v-if="isElectron" class="item">
         <div class="left">
           <div class="title"> {{ $t('settings.showLibraryDefault') }}</div>
@@ -861,12 +797,6 @@ export default {
     isElectron() {
       return process.env.IS_ELECTRON;
     },
-    isMac() {
-      return /macintosh|mac os x/i.test(navigator.userAgent);
-    },
-    isLinux() {
-      return process.platform === 'linux';
-    },
     version() {
       return pkg.version;
     },
@@ -1122,28 +1052,6 @@ export default {
         });
       },
     },
-    enableOsdlyricsSupport: {
-      get() {
-        return this.settings.enableOsdlyricsSupport;
-      },
-      set(value) {
-        this.$store.commit('updateSettings', {
-          key: 'enableOsdlyricsSupport',
-          value,
-        });
-      },
-    },
-    closeAppOption: {
-      get() {
-        return this.settings.closeAppOption;
-      },
-      set(value) {
-        this.$store.commit('updateSettings', {
-          key: 'closeAppOption',
-          value,
-        });
-      },
-    },
     enableDiscordRichPresence: {
       get() {
         return this.settings.enableDiscordRichPresence;
@@ -1360,17 +1268,6 @@ export default {
         });
       },
     },
-    enableCustomTitlebar: {
-      get() {
-        return this.settings.linuxEnableCustomTitlebar;
-      },
-      set(value) {
-        this.$store.commit('updateSettings', {
-          key: 'linuxEnableCustomTitlebar',
-          value,
-        });
-      },
-    },
     isLastfmConnected() {
       return this.lastfm.key !== undefined;
     },
@@ -1471,15 +1368,12 @@ export default {
       } else if (this.settings.lang === 'zh-TW') {
         shortcut = shortcut.replace('Space', '空白鍵');
       }
-      if (process.platform === 'darwin') {
-        return shortcut
-          .replace('CommandOrControl', '⌘')
-          .replace('Command', '⌘')
-          .replace('Alt', '⌥')
-          .replace('Control', '⌃')
-          .replace('Shift', '⇧');
-      }
-      return shortcut.replace('CommandOrControl', 'Ctrl');
+      return shortcut
+        .replace('CommandOrControl', '⌘')
+        .replace('Command', '⌘')
+        .replace('Alt', '⌥')
+        .replace('Control', '⌃')
+        .replace('Shift', '⇧');
     },
     readyToRecordShortcut(id, type) {
       if (type === 'globalShortcut' && this.enableGlobalShortcut === false) {

@@ -90,7 +90,7 @@ module.exports = {
       builderOptions: {
         productName: 'YepMusicPlayer',
         copyright: 'Copyright © YepMusicPlayer',
-        // compression: "maximum", // 机器好的可以打开，配置压缩，开启后会让 .AppImage 格式的客户端启动缓慢
+        // compression: 'maximum',
         asar: true,
         publish: [
           {
@@ -114,57 +114,8 @@ module.exports = {
           category: 'public.app-category.music',
           darkModeSupport: true,
         },
-        win: {
-          target: [
-            {
-              target: 'portable',
-              arch: ['x64'],
-            },
-            {
-              target: 'nsis',
-              arch: ['x64'],
-            },
-          ],
-          publisherName: 'YepMusicPlayer',
-          icon: 'build/icons/icon.ico',
-        },
-        linux: {
-          target: [
-            {
-              target: 'AppImage',
-              arch: ['x64'],
-            },
-            {
-              target: 'tar.gz',
-              arch: ['x64', 'arm64'],
-            },
-            {
-              target: 'deb',
-              arch: ['x64', 'armv7l', 'arm64'],
-            },
-            {
-              target: 'rpm',
-              arch: ['x64'],
-            },
-            {
-              target: 'snap',
-              arch: ['x64'],
-            },
-            {
-              target: 'pacman',
-              arch: ['x64'],
-            },
-          ],
-          category: 'Music',
-          icon: './build/icon.icns',
-        },
         dmg: {
           icon: 'build/icons/icon.icns',
-        },
-        nsis: {
-          oneClick: true,
-          perMachine: true,
-          deleteAppDataOnUninstall: true,
         },
       },
       // 主线程的配置文件

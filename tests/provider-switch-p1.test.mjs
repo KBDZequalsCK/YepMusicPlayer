@@ -364,7 +364,6 @@ async function loadPlayer(handlers = {}) {
       settings: {
         automaticallyCacheSongs: false,
         enableUnblockNeteaseMusic: false,
-        enableOsdlyricsSupport: false,
         enableDiscordRichPresence: false,
       },
     },
@@ -458,7 +457,6 @@ async function loadPlayer(handlers = {}) {
       getTrackSource: (...args) => api.getTrackSource(...args),
     }),
     '@/utils/platform': synthetic(context, {
-      isCreateMpris: false,
       isCreateTray: false,
       isMac: handlers.isMac ?? false,
     }),

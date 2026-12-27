@@ -187,25 +187,12 @@ export default {
     showLibraryDefault: '啟動後顯示音樂庫',
     subTitleDefault: '副標題使用別名',
     enableReversedMode: '啟用倒序播放功能 (實驗性功能)',
-    enableCustomTitlebar: '啟用自訂標題列（重新啟動後生效）',
     showLyricsTime: '顯示目前時間',
     lyricsBackground: {
       text: '顯示歌詞背景',
       off: '關閉',
       on: '開啟',
       dynamic: '動態（GPU 占用較高）',
-    },
-    closeAppOption: {
-      text: '關閉主面板時...',
-      ask: '詢問',
-      exit: '退出',
-      minimizeToTray: '最小化到工作列角落',
-    },
-    enableOsdlyricsSupport: {
-      title: '桌面歌詞支援',
-      desc1:
-        '只在 Linux 環境下生效。啟用後會將歌詞檔案下載至本機位置，並在開啟播放器時嘗試連帶啟動 OSDLyrics。',
-      desc2: '請在開啟之前確保您已經正確安裝了 OSDLyrics。',
     },
     unm: {
       enable: '啟用',

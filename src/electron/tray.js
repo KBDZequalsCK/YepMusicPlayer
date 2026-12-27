@@ -1,7 +1,6 @@
 /* global __static */
 import path from 'path';
 import { app, nativeImage, Tray, Menu, nativeTheme } from 'electron';
-import { isLinux, isMac } from '@/utils/platform';
 
 function getTrayIconTheme(store) {
   const trayIconTheme = store.get('settings.trayIconTheme');
@@ -32,16 +31,15 @@ function createMenuIcon(filename, iconTheme) {
   return nativeImage.createFromBitmap(bitmap, image.getSize());
 }
 
-function createTrayIcon(iconTheme) {
-  const filename = isMac ? 'menu-dark@88.png' : `menu-${iconTheme}@88.png`;
+function createTrayIcon() {
   const image = nativeImage
-    .createFromPath(path.join(__static, `img/icons/${filename}`))
+    .createFromPath(path.join(__static, 'img/icons/menu-dark@88.png'))
     .resize({
       height: 20,
       width: 20,
     });
 
-  if (isMac) image.setTemplateImage(true);
+  image.setTemplateImage(true);
   return image;
 }
 
@@ -120,82 +118,7 @@ function createMenuTemplate(win, store) {
   ];
 }
 
-// linux下托盘的实现方式比较迷惑
-// right-click无法在linux下使用
-// click在默认行为下会弹出一个contextMenu，里面的唯一选项才会调用click事件
-// setContextMenu应该是目前唯一能在linux下使用托盘菜单api
-// 但是无法区分鼠标左右键
-
-// 发现openSUSE KDE环境可以区分鼠标左右键
-// 添加左键支持
-// 2022.05.17
-class YPMTrayLinuxImpl {
-  constructor(tray, win, emitter, store) {
-    this.tray = tray;
-    this.win = win;
-    this.emitter = emitter;
-    this.store = store;
-    this.template = undefined;
-    this.initTemplate();
-    this.contextMenu = Menu.buildFromTemplate(this.template);
-
-    this.tray.setContextMenu(this.contextMenu);
-    this.handleEvents();
-  }
-
-  initTemplate() {
-    //在linux下，鼠标左右键都会呼出contextMenu
-    //所以此处单独为linux添加一个 显示主面板 选项
-    this.template = [
-      {
-        label: '显示主面板',
-        click: () => {
-          this.win.show();
-        },
-      },
-      {
-        type: 'separator',
-      },
-    ].concat(createMenuTemplate(this.win, this.store));
-  }
-
-  handleEvents() {
-    this.tray.on('click', () => {
-      this.win.show();
-    });
-
-    this.emitter.on('updateTooltip', title => this.tray.setToolTip(title));
-    this.emitter.on('updatePlayState', isPlaying => {
-      this.contextMenu.getMenuItemById('play').visible = !isPlaying;
-      this.contextMenu.getMenuItemById('pause').visible = isPlaying;
-      this.tray.setContextMenu(this.contextMenu);
-    });
-    this.emitter.on('updateLikeState', isLiked => {
-      this.contextMenu.getMenuItemById('like').visible = !isLiked;
-      this.contextMenu.getMenuItemById('unlike').visible = isLiked;
-      this.tray.setContextMenu(this.contextMenu);
-    });
-    this.emitter.on('updateIcon', () => {
-      this.updateIcon();
-    });
-  }
-
-  updateIcon() {
-    let trayIconSetting = this.store.get('settings.trayIconTheme') || 'auto';
-    let iconTheme;
-    if (trayIconSetting === 'auto') {
-      iconTheme = nativeTheme.shouldUseDarkColors ? 'light' : 'dark';
-    } else {
-      iconTheme = trayIconSetting;
-    }
-
-    const icon = createTrayIcon(iconTheme);
-
-    this.tray.setImage(icon);
-  }
-}
-
-class YPMTrayWindowsImpl {
+class YPMTrayImpl {
   constructor(tray, win, emitter, store) {
     this.tray = tray;
     this.win = win;
@@ -246,35 +169,13 @@ class YPMTrayWindowsImpl {
   }
 
   updateIcon() {
-    let trayIconSetting = this.store.get('settings.trayIconTheme') || 'auto';
-    let iconTheme;
-    if (trayIconSetting === 'auto') {
-      iconTheme = nativeTheme.shouldUseDarkColors ? 'light' : 'dark';
-    } else {
-      iconTheme = trayIconSetting;
-    }
-
-    const icon = createTrayIcon(iconTheme);
-
-    this.tray.setImage(icon);
+    this.tray.setImage(createTrayIcon());
   }
 }
 
 export function createTray(win, eventEmitter, store) {
-  let trayIconSetting = store.get('settings.trayIconTheme') || 'auto';
-  let iconTheme;
-  if (trayIconSetting === 'auto') {
-    iconTheme = nativeTheme.shouldUseDarkColors ? 'light' : 'dark';
-  } else {
-    iconTheme = trayIconSetting;
-  }
-
-  const icon = createTrayIcon(iconTheme);
-
-  let tray = new Tray(icon);
+  const tray = new Tray(createTrayIcon());
   tray.setToolTip('YepMusicPlayer');
 
-  return isLinux
-    ? new YPMTrayLinuxImpl(tray, win, eventEmitter, store)
-    : new YPMTrayWindowsImpl(tray, win, eventEmitter, store);
+  return new YPMTrayImpl(tray, win, eventEmitter, store);
 }
