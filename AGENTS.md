@@ -13,7 +13,7 @@
 
 - 本机：macOS x86_64（Intel），`node v22.20.0`、`npm 10.9.3`，没有全局 `yarn`；日常用 `npm run ...`。`.nvmrc` 为 14，`package.json engines` 为 `14 || 16`（README 同），但 Node 22 已验证可跑测试、lint 和打包。
 - Node 22 下 webpack 4 构建需要：`NODE_OPTIONS=--openssl-legacy-provider`。
-- 测试（18 个文件 / 150 条，Node 22 实测 150 通过）：
+- 测试（18 个文件 / 151 条，Node 22 实测 151 通过）：
   `node --experimental-vm-modules --test tests/*.test.mjs`
 - Lint：`npm run lint`（0 error，7 条既有 warning 为基线）。
 - 打包 macOS：`NODE_OPTIONS=--openssl-legacy-provider npm run electron:build-mac`

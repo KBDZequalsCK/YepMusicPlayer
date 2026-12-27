@@ -561,13 +561,25 @@ test('macOS project seek publishes one position without periodic updates', async
   assert.equal(env.mediaSession.positions[0].position, 42);
 });
 
-test('macOS play and pause publish exact positions before and after fades', async () => {
+test('macOS pause keeps one Touch Bar anchor while MediaSession follows the fade', async () => {
   const env = await loadPlayer({ isMac: true });
   let position = 12;
   let playing = false;
   let onPlay;
   let onFade;
+  const bridgeStates = [];
   env.player._currentTrack = { ...track(1), dt: 100000 };
+  env.player._publishTouchBarPlayerState = (
+    anchor = null,
+    bridgePlaying = env.player.playing,
+    action = 'state'
+  ) => {
+    bridgeStates.push({
+      position: anchor === null ? position : anchor,
+      playing: bridgePlaying,
+      action,
+    });
+  };
   env.player._howler = {
     seek(value) {
       if (value !== undefined) position = Number(value);
@@ -595,16 +607,33 @@ test('macOS play and pause publish exact positions before and after fades', asyn
   onPlay();
   assert.equal(env.player.playing, true);
   assert.equal(env.mediaSession.positions.at(-1).position, 12.2);
+  assert.deepEqual(bridgeStates.at(-1), {
+    position: 12.2,
+    playing: true,
+    action: 'state',
+  });
 
   env.player.pause();
   assert.equal(env.mediaSession.playbackState, 'paused');
   assert.equal(env.mediaSession.positions.at(-1).position, 12.2);
+  assert.deepEqual(bridgeStates.at(-1), {
+    position: 12.2,
+    playing: false,
+    action: 'pause',
+  });
+  const pauseBridgeWrites = bridgeStates.length;
 
   position = 12.4;
   onFade();
   assert.equal(env.player.playing, false);
   assert.equal(playing, false);
   assert.equal(env.mediaSession.positions.at(-1).position, 12.4);
+  assert.equal(bridgeStates.length, pauseBridgeWrites);
+  assert.deepEqual(bridgeStates.at(-1), {
+    position: 12.2,
+    playing: false,
+    action: 'pause',
+  });
 });
 
 test('macOS progress timer does not publish periodic clock anchors', async () => {
@@ -658,7 +687,7 @@ test('rapid pause then play cancels the stale fade callback', async () => {
   env.player.play();
   assert.equal(env.mediaSession.playbackState, 'playing');
   assert.equal(env.player._pausePending, false);
-  assert.deepEqual(fades.at(-1), [0.6, 1, 200]);
+  assert.deepEqual(fades.at(-1), [0.6, 1, 80]);
 
   position = 40.1;
   onFade();
@@ -683,6 +712,41 @@ test('system-originated MediaSession seek is still reflected back once', async (
   assert.equal(position, 42);
   assert.equal(env.mediaSession.positions.length, 1);
   assert.equal(env.mediaSession.positions[0].position, 42);
+});
+
+test('macOS startup restore publishes the bridge only after applying the saved position', async () => {
+  const env = await loadPlayer({ isMac: true });
+  const pending = deferred();
+  let restoredPosition = null;
+  let publishedPosition = null;
+  let publishedAction = null;
+  let bridgeWrites = 0;
+  env.player._enabled = true;
+  env.player._currentTrack = { ...track(1), dt: 100000 };
+  env.player._replaceCurrentTrack = () => pending.promise;
+  env.player._initMediaSession = () => {};
+  env.player._setIntervals = () => {};
+  env.player.seek = value => {
+    restoredPosition = value;
+  };
+  env.player._publishTouchBarPlayerState = (position, playing, action) => {
+    publishedPosition = position;
+    publishedAction = action;
+    bridgeWrites += 1;
+  };
+
+  env.player._init();
+  assert.equal(env.player._restorePending, true);
+  assert.equal(restoredPosition, null);
+  assert.equal(bridgeWrites, 0);
+
+  pending.resolve(true);
+  for (let index = 0; index < 5; index += 1) await Promise.resolve();
+  assert.equal(env.player._restorePending, false);
+  assert.equal(restoredPosition, 42);
+  assert.equal(publishedPosition, 42);
+  assert.equal(publishedAction, 'restore');
+  assert.equal(bridgeWrites, 1);
 });
 
 test('macOS announces each new track at position zero, ignoring old Howler time', async () => {

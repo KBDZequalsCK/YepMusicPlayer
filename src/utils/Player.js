@@ -14,7 +14,7 @@ import { Howl, Howler } from 'howler';
 import shuffle from 'lodash/shuffle';
 import { decode as base642Buffer } from '@/utils/base64';
 
-const PLAY_PAUSE_FADE_DURATION = 200;
+const PLAY_PAUSE_FADE_DURATION = 80;
 
 const INDEX_IN_PLAY_NEXT = -1;
 
@@ -49,6 +49,7 @@ const excludeSaveKeys = [
   '_playing',
   '_personalFMLoading',
   '_personalFMNextLoading',
+  '_restorePending',
 ];
 
 function setTitle(track) {
@@ -91,6 +92,7 @@ export default class {
     this._playbackEpoch = 0; // 平台切换后使切换前发出的异步播放任务全部失效
     this._playPauseEpoch = 0;
     this._pausePending = false;
+    this._restorePending = false;
     this._mediaSeekSyncTimer = null;
 
     // 播放信息
@@ -251,18 +253,28 @@ export default class {
     this._howler?.volume(this.volume);
 
     if (this._enabled) {
+      this._restorePending = true;
+      let restoredPosition = null;
       const restore =
         this._currentTrack?.source === 'qq'
           ? this._replaceCurrentTrackAudio(this._currentTrack, false, false)
           : this._replaceCurrentTrack(this.currentTrackID, false);
-      restore.then(replaced => {
-        if (replaced) {
-          this.seek(
-            Number(localStorage.getItem('playerCurrentTrackTime')) || 0,
-            false
+      restore
+        .then(replaced => {
+          if (replaced) {
+            restoredPosition =
+              Number(localStorage.getItem('playerCurrentTrackTime')) || 0;
+            this.seek(restoredPosition, false);
+          }
+        })
+        .finally(() => {
+          this._restorePending = false;
+          this._publishTouchBarPlayerState(
+            restoredPosition,
+            this._playing,
+            'restore'
           );
-        }
-      });
+        });
       this._initMediaSession();
     }
 
@@ -283,7 +295,7 @@ export default class {
       });
     }
   }
-  _setPlaying(isPlaying) {
+  _setPlaying(isPlaying, publishTouchBar = true) {
     this._playing = isPlaying;
     if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
@@ -292,10 +304,15 @@ export default class {
     if (isCreateTray) {
       ipcRenderer?.send('updateTrayPlayState', this._playing);
     }
-    this._publishTouchBarPlayerState();
+    if (publishTouchBar) this._publishTouchBarPlayerState();
   }
-  _publishTouchBarPlayerState(position = null, playing = this._playing) {
-    if (!touchBarBridge || !this._currentTrack?.name) return;
+  _publishTouchBarPlayerState(
+    position = null,
+    playing = this._playing,
+    action = 'state'
+  ) {
+    if (this._restorePending || !touchBarBridge || !this._currentTrack?.name)
+      return;
     const track = this._currentTrack;
     const artists =
       Array.isArray(track.metadataArtists) && track.metadataArtists.length
@@ -328,6 +345,7 @@ export default class {
           position: currentPosition,
           duration: Math.max(0, Number(track.dt || 0) / 1000),
           playing: playing === true,
+          action,
           playbackRate: 1,
           processId: process.ppid,
           updatedAt: Date.now(),
@@ -833,7 +851,7 @@ export default class {
     }
 
     navigator.mediaSession.metadata = new window.MediaMetadata(metadata);
-    if (isMac) this._publishTouchBarPlayerState(0);
+    if (isMac) this._publishTouchBarPlayerState(0, this._playing, 'track');
     // A new track can be announced while Howler still points at the previous
     // track. Publish an explicit zero position so macOS Now Playing clients
     // never inherit the previous track's elapsed time.
@@ -1055,6 +1073,7 @@ export default class {
       _personalFMNextLoading: false,
       _playing: false,
       _enabled: false,
+      _restorePending: false,
     };
     for (const [key, value] of Object.entries(emptyState)) {
       runWithoutThrow(() => {
@@ -1104,7 +1123,7 @@ export default class {
       navigator.mediaSession.playbackState = 'paused';
     }
     this._updateMediaSessionPositionState(position);
-    this._publishTouchBarPlayerState(position, false);
+    this._publishTouchBarPlayerState(position, false, 'pause');
     howler?.fade(this.volume, 0, PLAY_PAUSE_FADE_DURATION);
 
     howler?.once('fade', () => {
@@ -1116,7 +1135,7 @@ export default class {
       }
       this._pausePending = false;
       howler.pause();
-      this._setPlaying(false);
+      this._setPlaying(false, false);
       setTitle(null);
       this._pauseDiscordPresence(this._currentTrack);
     });
@@ -1139,7 +1158,7 @@ export default class {
     }
     if (howler) {
       this._updateMediaSessionPositionState(position);
-      this._publishTouchBarPlayerState(position, true);
+      this._publishTouchBarPlayerState(position, true, 'play');
     }
 
     if (resumePauseFade) {
@@ -1193,7 +1212,8 @@ export default class {
       localStorage.setItem('playerCurrentTrackTime', String(position));
       // Publish one position update for every explicit seek (UI or system).
       if (isMac) this._updateMediaSessionPositionState();
-      if (isMac) this._publishTouchBarPlayerState(position);
+      if (isMac)
+        this._publishTouchBarPlayerState(position, this._playing, 'seek');
       if (this._playing)
         this._playDiscordPresence(this._currentTrack, this.seek());
     }
