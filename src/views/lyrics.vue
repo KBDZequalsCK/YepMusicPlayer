@@ -345,7 +345,9 @@ export default {
   data() {
     return {
       lyricsInterval: null,
+      timer: null,
       lyricRequestId: 0,
+      coverColorRequestId: 0,
       lyric: [],
       tlyric: [],
       romalyric: [],
@@ -477,14 +479,12 @@ export default {
       this.getCoverColor();
     },
     showLyrics(show) {
+      this.setLyricsInterval();
+      this.initDate();
       if (show) {
-        this.setLyricsInterval();
+        this.getCoverColor();
         this.$store.commit('enableScrolling', false);
       } else {
-        // 在 Electron 环境下，即使不显示歌词页面，也保持定时器运行以更新 Touch Bar
-        if (process.env.IS_ELECTRON !== true) {
-          clearInterval(this.lyricsInterval);
-        }
         this.$store.commit('enableScrolling', true);
         // Fullscreen is requested on documentElement, so it makes the whole
         // window fullscreen. Since the only way to leave fullscreen from the
@@ -493,44 +493,70 @@ export default {
         this.exitFullscreen();
       }
     },
+    'settings.showLyricsTime'() {
+      this.initDate();
+    },
+    'settings.lyricsBackground'() {
+      this.getCoverColor();
+    },
   },
   created() {
     this.getLyric();
     this.getCoverColor();
     this.initDate();
-    // 在 Electron 环境下立即启动歌词定时器，以便 Touch Bar 可以显示歌词
     if (process.env.IS_ELECTRON === true) {
       this.setLyricsInterval();
     }
-    document.addEventListener('keydown', e => {
-      if (e.key === 'F11') {
-        e.preventDefault();
-        this.fullscreen();
-      }
-    });
-    document.addEventListener('fullscreenchange', () => {
-      this.isFullscreen = !!document.fullscreenElement;
-    });
+    document.addEventListener('keydown', this.handleKeydown);
+    document.addEventListener('fullscreenchange', this.handleFullscreenChange);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
   },
   beforeDestroy: function () {
     this.lyricRequestId += 1;
-    if (this.timer) {
-      clearInterval(this.timer);
-    }
-    this.exitFullscreen();
-  },
-  destroyed() {
+    this.coverColorRequestId += 1;
+    clearInterval(this.timer);
     clearInterval(this.lyricsInterval);
+    document.removeEventListener('keydown', this.handleKeydown);
+    document.removeEventListener(
+      'fullscreenchange',
+      this.handleFullscreenChange
+    );
+    document.removeEventListener(
+      'visibilitychange',
+      this.handleVisibilityChange
+    );
+    this.exitFullscreen();
   },
   methods: {
     ...mapMutations(['toggleLyrics', 'updateModal']),
     ...mapActions(['likeATrack']),
     initDate() {
-      var _this = this;
       clearInterval(this.timer);
-      this.timer = setInterval(function () {
-        _this.date = _this.formatTime(new Date());
+      this.timer = null;
+      if (
+        !this.showLyrics ||
+        !this.settings.showLyricsTime ||
+        document.hidden
+      ) {
+        return;
+      }
+      this.date = this.formatTime(new Date());
+      this.timer = setInterval(() => {
+        this.date = this.formatTime(new Date());
       }, 1000);
+    },
+    handleKeydown(e) {
+      if (e.key === 'F11') {
+        e.preventDefault();
+        this.fullscreen();
+      }
+    },
+    handleFullscreenChange() {
+      this.isFullscreen = !!document.fullscreenElement;
+    },
+    handleVisibilityChange() {
+      this.setLyricsInterval();
+      this.initDate();
     },
     formatTime(value) {
       let hour = value.getHours().toString();
@@ -718,6 +744,10 @@ export default {
       }
     },
     setLyricsInterval() {
+      clearInterval(this.lyricsInterval);
+      this.lyricsInterval = null;
+      if (process.env.IS_ELECTRON !== true && !this.showLyrics) return;
+      const interval = this.showLyrics && !document.hidden ? 50 : 250;
       this.lyricsInterval = setInterval(() => {
         const progress = this.player.seek(null, false) ?? 0;
         let oldHighlightLyricIndex = this.highlightLyricIndex;
@@ -750,7 +780,7 @@ export default {
             }
           }
         }
-      }, 50);
+      }, interval);
     },
     moveToFMTrash() {
       this.player.moveToFMTrash();
@@ -762,7 +792,8 @@ export default {
       this.player.switchShuffle();
     },
     getCoverColor() {
-      if (this.settings.lyricsBackground !== true) return;
+      const requestId = ++this.coverColorRequestId;
+      if (!this.showLyrics || this.settings.lyricsBackground !== true) return;
       const cover = normalizeImageUrl(this.currentTrack?.al?.picUrl, {
         size: 256,
       });
@@ -771,11 +802,15 @@ export default {
       Vibrant.from(cover, { colorCount: 1 })
         .getPalette()
         .then(palette => {
-          const originColor = Color.rgb(palette.DarkMuted._rgb);
+          if (requestId !== this.coverColorRequestId) return;
+          const darkMuted = palette && palette.DarkMuted;
+          if (!darkMuted) return;
+          const originColor = Color.rgb(darkMuted._rgb);
           const color = originColor.darken(0.1).rgb().string();
           const color2 = originColor.lighten(0.28).rotate(-30).rgb().string();
           this.background = `linear-gradient(to top left, ${color}, ${color2})`;
-        });
+        })
+        .catch(() => {});
     },
     hasList() {
       return hasListSource();

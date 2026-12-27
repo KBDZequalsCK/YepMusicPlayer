@@ -91,7 +91,12 @@ img {
   width: 100%;
   animation: move 38s infinite;
   animation-direction: alternate;
+  animation-play-state: paused;
   z-index: -1;
+}
+
+.daily-recommend-card:hover img {
+  animation-play-state: running;
 }
 
 .container {

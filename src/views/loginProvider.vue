@@ -2,7 +2,11 @@
   <div class="login">
     <div class="login-container">
       <div class="section-1">
-        <span class="provider-name">{{ source === 'qq' ? 'QQ音乐' : '' }}</span>
+        <img
+          v-if="source === 'qq'"
+          src="/img/logos/qq-music.png"
+          alt="QQ音乐"
+        />
       </div>
       <div class="title">
         {{ source === 'qq' ? '登录 QQ音乐' : '该平台暂未接入' }}
@@ -254,15 +258,15 @@ export default {
 }
 
 .section-1 {
-  height: 104px;
+  margin-bottom: 16px;
   display: flex;
   align-items: center;
-  justify-content: center;
-}
 
-.provider-name {
-  font-size: 16px;
-  color: var(--color-text);
+  img {
+    height: 64px;
+    margin: 20px;
+    user-select: none;
+  }
 }
 
 .title {

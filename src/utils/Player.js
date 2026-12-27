@@ -351,8 +351,12 @@ export default class {
     // 这个定时器会覆盖之前改变的值，是bug
     setInterval(() => {
       if (this._howler === null) return;
-      this._progress = this._howler.seek();
-      localStorage.setItem('playerCurrentTrackTime', this._progress);
+      const progress = this._howler.seek();
+      if (typeof progress !== 'number' || !Number.isFinite(progress)) return;
+      if (progress !== this._progress) {
+        this._progress = progress;
+        localStorage.setItem('playerCurrentTrackTime', String(progress));
+      }
     }, 1000);
   }
   _getNextTrack() {

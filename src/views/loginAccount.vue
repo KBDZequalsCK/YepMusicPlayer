@@ -2,7 +2,7 @@
   <div class="login">
     <div class="login-container">
       <div class="section-1">
-        <img src="/img/logos/netease-music.png" />
+        <img src="/img/logos/netease-music.png" alt="网易云音乐" />
       </div>
       <div class="title">{{ $t('login.loginText') }}</div>
       <div class="section-2">
@@ -211,9 +211,14 @@ export default {
   padding: 24px 24px 21px 24px;
   border-radius: 1.25rem;
   margin-bottom: 12px;
-  // 192 图 + 上下 padding 共 240；项目无全局 border-box，不声明则 min-height 会落到内容盒多出留白
   box-sizing: border-box;
-  min-height: 240px;
+  width: 240px;
+  height: 240px;
+
+  img {
+    width: 192px;
+    height: 192px;
+  }
 }
 .qr-code-info {
   color: var(--color-text);

@@ -17,6 +17,7 @@
   `node --experimental-vm-modules --test tests/*.test.mjs`
 - Lint：`npm run lint`（0 error，7 条既有 warning 为基线）。
 - 打包 macOS：`NODE_OPTIONS=--openssl-legacy-provider npm run electron:build-mac`
+  - npm 10 若在生产依赖安装阶段因旧 ESLint peer 依赖报 `ERESOLVE`，使用 `npm_config_legacy_peer_deps=true NODE_OPTIONS=--openssl-legacy-provider npm run electron:build-mac`（2026-12-27 实测三套架构通过）。
   - 约 3–4 分钟；按 `vue.config.js` 配置生成 x64、arm64、universal 三套 `.app` + `.dmg`，输出在 `dist_electron/`，共约 1.1GB。
 - Web 构建：`npm run build`（输出 `dist/`）。
 - Electron 开发：`npm run electron:serve`（dev server 端口取 `.env` 的 `DEV_SERVER_PORT`，`.env.example` 为 `20201`）。
