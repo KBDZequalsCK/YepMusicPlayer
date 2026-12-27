@@ -27,13 +27,17 @@
 ## 关键路径与运行时事实
 
 - 主进程入口 `src/background.js`：
-  - `app.setPath('userData', path.join(app.getPath('appData'), 'yepmusicplayer'))`（`src/background.js:45`）→ macOS 下用户数据在 `~/Library/Application Support/yepmusicplayer`。**不要随意改 userData 名或服务端口，会丢登录态 / 设置**。
+  - `app.setPath('userData', path.join(app.getPath('appData'), 'yepmusicplayer'))`（`src/background.js:35`）→ macOS 下用户数据在 `~/Library/Application Support/yepmusicplayer`。**不要随意改 userData 名或服务端口，会丢登录态 / 设置**。
   - `app.setName('YepMusicPlayer')`；单实例锁。
   - 启动 NCM API（`src/electron/services.js`，端口 `10754`）。
   - Express 监听 `127.0.0.1:27232`：托管前端、`/api` 代理到 NCM API、`/player`、`GET /providers/health`。
   - 生产加载 `http://localhost:27232`，开发加载 `WEBPACK_DEV_SERVER_URL`。
   - `BrowserWindow`：`nodeIntegration: true`、`webSecurity: false`、`contextIsolation: false`（历史遗留；改安全配置需评估）。
   - IPC：`initIpcMain` + `registerProviderIpc`。
+- TouchBarPlayer 本地桥接（`src/utils/Player.js`）：
+  - 写入 `~/Library/Application Support/TouchBarPlayer/project-playback.json`（目录 0700、文件 0600），包含位置、播放状态、媒体身份与 `action`（`track` / `play` / `pause` / `seek` / `restore` / `state`）。
+  - 播放 / 暂停淡出为 80ms；暂停只在用户动作时发布一次锚点，淡出结束不重复推进 Touch Bar；周期进度定时器不发布桥接锚点。
+  - 启动断点恢复期间由 `_restorePending` 暂停发布，完成后使用明确恢复位置；`restore` 的无效零点由 TouchBarPlayer 保留现有进度，真实切歌与 seek 归零仍须生效。
 - 登录态存储：
   - 网易云：渲染层 cookie / localStorage（`MUSIC_U`、`__csrf`、`cookie-*`），由 `src/utils/auth.js` 判定；登录页只保留扫码。
   - QQ：主进程 `src/electron/providers/sessionStore.js` 落盘 `<userData>/providers/qq.json`（0600，`cookies` / `tokens` / `state`），渲染层不接触凭据；`localStorage` 的 `providerUsers.qq` 只存展示资料。
@@ -45,7 +49,7 @@
   - 平台切换语义：暂停并清空当前队列、不跨平台混播、不自动回退网易云；退出只清该平台会话。
   - provider 模块顶层禁止 `require('electron')`（纯 Node 冒烟测试要能 import）；新增平台需改 `registry.js` 的静态 require 与 `types.js` 白名单。
 - 有意保留的历史命名，不要“顺手改名”：
-  - `window.yesplaymusic.player`（`src/utils/Player.js:129-130`、`src/background.js:171`）
+  - `window.yesplaymusic.player`（`src/utils/Player.js:132`、`src/background.js:102`）
   - Dexie IndexedDB 数据库名 `yesplaymusic`（`src/utils/db.js:7`、`src/main.js:18`）
   - 原因：缓存 / 历史数据兼容，`deliverables/02` 明确冻结。
 - 图片：统一走 `src/utils/imageUrl.js`（`normalizeImageUrl`）与 `src/components/AppImage.vue`（失败重试 + 占位），不要裸拼 `?param=`。
@@ -68,7 +72,7 @@
 
 - `dist/`、`dist_electron/` 均在 `.gitignore`；可运行的打包 app 在 `dist_electron/mac/YepMusicPlayer.app`，dmg 在 `dist_electron/*.dmg`。删除 `dist_electron` 后需重新打包才能得到 app。
 - 重新打包不碰用户数据（`~/Library/Application Support/yepmusicplayer`），但会下载 Electron 运行时到 `~/Library/Caches/electron`。
-- GitHub Release `v0.4.11`：`YepMusicPlayer-mac-0.4.11-x64.dmg` 已用新构建覆盖；`v0.4.11` tag 已强制移动到 `8822857`（2026-12-27）。
+- GitHub Release `v0.4.11`：x64、arm64、universal 三套 DMG 均已用 Touch Bar 时序修复构建覆盖；`v0.4.11` tag 已强制移动到 `3939180`（2026-12-27），远端 SHA-256 与本地最终构建一致。
 - `.github/workflows/build.yaml`：push 到 `master` 或 `v*` tag 会触发 GitHub Actions `Release`，现只跑 `macos-latest` 单个 job（原 Windows/Linux matrix 已移除）；tag 触发时 `release: true`，可能向该 tag 的 Release 上传 / 覆盖资产。push 前先确认影响。
 - 提交信息风格：简短英文祈使句（如 `Fix userData path to yepmusicplayer`）。
 
