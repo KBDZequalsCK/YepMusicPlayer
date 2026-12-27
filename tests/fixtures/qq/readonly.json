@@ -1,0 +1,40 @@
+{
+  "note": "全部字段与值均为合成候选形状，待真实账号验证，不是上游响应证据",
+  "user": {
+    "uin": "synthetic-user",
+    "nickname": "合成用户",
+    "avatarUrl": "https://example.invalid/avatar.jpg"
+  },
+  "track": {
+    "songmid": "synthetic-songmid",
+    "songname": "合成歌曲",
+    "interval": 123,
+    "albummid": "synthetic-albummid",
+    "albumname": "合成专辑",
+    "picUrl": "https://example.invalid/cover.jpg",
+    "singer": [
+      {
+        "mid": "synthetic-singer-mid",
+        "name": "合成歌手"
+      }
+    ]
+  },
+  "playlist": {
+    "dissid": "synthetic-playlist",
+    "dissname": "合成歌单",
+    "cover": "https://example.invalid/playlist.jpg",
+    "desc": "合成简介",
+    "song_count": 1
+  },
+  "search": {
+    "list": [
+      {
+        "songmid": "synthetic-songmid",
+        "songname": "合成歌曲",
+        "interval": 123,
+        "singer": []
+      }
+    ],
+    "total": 1
+  }
+}

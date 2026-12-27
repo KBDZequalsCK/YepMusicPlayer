@@ -1,0 +1,10 @@
+{
+  "note": "合成匿名 fixture：1x1 PNG 与假 qrsig，仅复现任务 #15 的响应形状，不是真实二维码或凭据",
+  "status": 200,
+  "headers": {
+    "set-cookie": [
+      "qrsig=synthetic-qrsig; Path=/; Domain=ptlogin2.qq.com; Secure"
+    ]
+  },
+  "bodyBase64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+}

@@ -1,0 +1,8 @@
+{
+  "note": "合成匿名 fixture：仅复现已实测的六参数 ptuiCB 状态 66，文本为虚构内容",
+  "status": 200,
+  "headers": {
+    "content-type": "application/javascript"
+  },
+  "body": "ptuiCB('66','0','','0','synthetic waiting','');"
+}

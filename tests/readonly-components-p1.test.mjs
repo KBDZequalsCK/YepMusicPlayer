@@ -1,0 +1,230 @@
+/**
+ * P1-E1 只读展示组件静态与 VNode 渲染契约自测。
+ * 运行：node tests/readonly-components-p1.test.mjs
+ */
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import test from 'node:test';
+
+const require = createRequire(import.meta.url);
+const Vue = require('vue');
+const compiler = require('vue-template-compiler');
+Vue.config.silent = true;
+Vue.config.productionTip = false;
+
+const AppImage = {
+  name: 'AppImage',
+  props: ['src', 'size', 'source', 'alt', 'fallback'],
+};
+Vue.component('RouterLink', { name: 'RouterLink', props: ['to'] });
+
+async function loadComponent(path) {
+  const source = await readFile(new URL(path, import.meta.url), 'utf8');
+  const sfc = compiler.parseComponent(source);
+  const compiled = compiler.compile(sfc.template.content);
+  assert.deepEqual(compiled.errors, []);
+  const script = sfc.script.content
+    .replace("import AppImage from '@/components/AppImage.vue';", '')
+    .replace('export default', 'return');
+  const options = new Function('AppImage', script)(AppImage);
+  options.render = new Function(compiled.render);
+  options.staticRenderFns = compiled.staticRenderFns.map(
+    render => new Function(render)
+  );
+  return { options, source };
+}
+
+function render(options, propsData) {
+  const vm = new Vue({ ...options, propsData });
+  const root = vm._render();
+  const result = { images: [], links: [], keys: [], text: '', events: [] };
+  const texts = [];
+  function visit(vnode) {
+    if (!vnode) return;
+    if (vnode.text) texts.push(vnode.text);
+    if (vnode.data && vnode.data.on) {
+      result.events.push(...Object.keys(vnode.data.on));
+    }
+    if (vnode.key !== undefined) result.keys.push(vnode.key);
+    if (vnode.componentOptions) {
+      const name = vnode.componentOptions.Ctor.options.name;
+      const props = vnode.componentOptions.propsData;
+      if (name === 'AppImage') result.images.push(props);
+      if (name === 'RouterLink') result.links.push(props.to);
+    }
+    for (const child of vnode.children || []) visit(child);
+    for (const child of vnode.componentOptions?.children || []) visit(child);
+  }
+  visit(root);
+  result.text = texts.join(' ').replace(/\s+/g, ' ').trim();
+  vm.$destroy();
+  return result;
+}
+
+function track(overrides = {}) {
+  return {
+    id: '900719925474099312345',
+    uid: 'qq:900719925474099312345',
+    source: 'qq',
+    name: '测试歌曲',
+    dt: 125000,
+    al: {
+      id: 'album-id',
+      name: '测试专辑',
+      picUrl: 'https://y.qq.com/cover.jpg',
+    },
+    ar: [{ id: 'artist-id', name: '测试歌手' }],
+    playable: false,
+    ...overrides,
+  };
+}
+
+function playlist(overrides = {}) {
+  return {
+    id: '900719925474099398765',
+    uid: 'qq:900719925474099398765',
+    source: 'qq',
+    name: '测试歌单',
+    coverImgUrl: 'https://y.qq.com/playlist.jpg',
+    trackCount: null,
+    ...overrides,
+  };
+}
+
+const trackComponent = await loadComponent(
+  '../src/components/ReadOnlyTrackList.vue'
+);
+const playlistComponent = await loadComponent(
+  '../src/components/ReadOnlyPlaylistGrid.vue'
+);
+
+test('静态扫描：只允许显式 playable 后双击播放，无右键/收藏/编辑依赖', () => {
+  for (const { source } of [trackComponent, playlistComponent]) {
+    if (source === trackComponent.source) {
+      assert.match(source, /@dblclick="playable && \$emit\('play', track\)"/);
+      assert.doesNotMatch(
+        source,
+        /@(click|contextmenu|mouseover|mouseleave|keydown|keyup)\b|v-on:/
+      );
+    } else {
+      assert.doesNotMatch(
+        source,
+        /@(click|dblclick|contextmenu|mouseover|mouseleave|keydown|keyup)\b|v-on:/
+      );
+    }
+    assert.doesNotMatch(source, /\$store|\$router/);
+    assert.doesNotMatch(source, /\$emit(?!\('play', track\))/);
+    assert.doesNotMatch(
+      source,
+      /playTrack|playFirstTrack|addToQueue|likeATrack|deletePlaylist|editPlaylist/
+    );
+    assert.doesNotMatch(source, /import\s+.*(?:TrackList|Cover|Player|Dexie)/);
+  }
+});
+
+test('歌曲列表 key=uid，songmid 保持字符串，歌手/专辑纯文本且无导航', () => {
+  const fixture = track();
+  const originalId = fixture.id;
+  const output = render(trackComponent.options, {
+    tracks: [fixture],
+    total: null,
+  });
+  assert.deepEqual(output.keys, ['qq:900719925474099312345']);
+  assert.equal(fixture.id, originalId);
+  assert.equal(typeof fixture.id, 'string');
+  assert.equal(output.links.length, 0);
+  assert.deepEqual(output.events, ['dblclick']);
+  assert.match(output.text, /测试歌曲/);
+  assert.match(output.text, /测试歌手/);
+  assert.match(output.text, /测试专辑/);
+  assert.match(output.text, /2:05/);
+  assert.doesNotMatch(output.text, /共\s*\d+\s*首/);
+});
+
+test('QQ 歌曲图片 source=qq、size=0，原 URL 不追加任何参数', () => {
+  const fixture = track();
+  const output = render(trackComponent.options, { tracks: [fixture] });
+  assert.equal(output.images.length, 1);
+  assert.deepEqual(output.images[0], {
+    src: 'https://y.qq.com/cover.jpg',
+    size: 0,
+    source: 'qq',
+    alt: '测试歌曲',
+    fallback: 'cover',
+  });
+});
+
+test('total 数字显示、null 隐藏；加载/空态与空字段安全', () => {
+  const withTotal = render(trackComponent.options, {
+    tracks: [track()],
+    total: 123,
+  });
+  assert.match(withTotal.text, /共\s*123\s*首/);
+  assert.doesNotThrow(() =>
+    render(trackComponent.options, {
+      tracks: [
+        track({
+          id: '',
+          uid: 'qq:empty',
+          name: '',
+          ar: null,
+          al: null,
+          dt: null,
+        }),
+      ],
+    })
+  );
+  assert.match(
+    render(trackComponent.options, { loading: true }).text,
+    /加载中/
+  );
+  assert.match(render(trackComponent.options, {}).text, /暂无歌曲/);
+  assert.match(
+    render(trackComponent.options, { emptyText: '没有搜索结果' }).text,
+    /没有搜索结果/
+  );
+});
+
+test('歌单 key=uid，详情链接保留字符串 id 且显式 source=qq', () => {
+  const fixture = playlist();
+  const originalId = fixture.id;
+  const output = render(playlistComponent.options, { playlists: [fixture] });
+  assert.deepEqual(output.keys, ['qq:900719925474099398765']);
+  assert.equal(fixture.id, originalId);
+  assert.deepEqual(output.links, [
+    {
+      name: 'playlist',
+      params: { id: '900719925474099398765' },
+      query: { source: 'qq' },
+    },
+  ]);
+  assert.equal(output.events.length, 0);
+  assert.deepEqual(output.images[0], {
+    src: 'https://y.qq.com/playlist.jpg',
+    size: 0,
+    source: 'qq',
+    alt: '测试歌单',
+    fallback: 'cover',
+  });
+  assert.doesNotMatch(output.text, /\d+\s*首/);
+});
+
+test('trackCount 仅已知时显示；歌单加载/空态与空字段安全', () => {
+  const counted = render(playlistComponent.options, {
+    playlists: [playlist({ trackCount: 12 })],
+  });
+  assert.match(counted.text, /12\s*首/);
+  assert.doesNotThrow(() =>
+    render(playlistComponent.options, {
+      playlists: [
+        playlist({ id: '', uid: 'qq:empty', name: '', coverImgUrl: null }),
+      ],
+    })
+  );
+  assert.match(
+    render(playlistComponent.options, { loading: true }).text,
+    /加载中/
+  );
+  assert.match(render(playlistComponent.options, {}).text, /暂无歌单/);
+});

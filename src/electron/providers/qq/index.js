@@ -1,0 +1,67 @@
+import { ERROR_CODES } from '../types.js';
+import { createAuth } from './auth.js';
+import { createQQApi } from './api.js';
+
+const ACTIONS = Object.freeze([
+  'auth.qr.create',
+  'auth.qr.poll',
+  'auth.session.status',
+  'auth.logout',
+  'user.profile',
+  'playlist.recommend',
+  'playlist.list',
+  'playlist.detail',
+  'search.tracks',
+  'track.detail',
+  'track.playUrl',
+  'track.lyric',
+]);
+
+function unsupported(message) {
+  const error = new Error(message);
+  error.code = ERROR_CODES.UNSUPPORTED;
+  throw error;
+}
+
+export function createQQAdapter(options = {}) {
+  const auth = createAuth(options);
+  const api = createQQApi(options);
+  return {
+    id: 'qq',
+    name: 'QQ音乐',
+    actions: ACTIONS,
+    status: auth.status,
+    async invoke(action, params = {}) {
+      switch (action) {
+        case 'auth.qr.create':
+          return auth.create();
+        case 'auth.qr.poll':
+          return auth.poll(params.attemptId);
+        case 'auth.session.status':
+          return auth.sessionStatus();
+        case 'auth.logout':
+          return auth.logout();
+        case 'user.profile':
+          return api.userProfile();
+        case 'playlist.recommend':
+          return api.recommendPlaylists(params.limit);
+        case 'playlist.list':
+          return api.playlistList(params.limit);
+        case 'playlist.detail':
+          return api.playlistDetail(params.id);
+        case 'search.tracks':
+          return api.searchTracks(params.keywords, params.limit, params.offset);
+        case 'track.detail':
+          return api.trackDetail(params.ids);
+        case 'track.playUrl':
+          return api.trackPlayUrl(params.id, params.mediaMid);
+        case 'track.lyric':
+          return api.trackLyric(params.id);
+        default:
+          return unsupported('QQ 该能力尚待真实账号验证');
+      }
+    },
+  };
+}
+
+export default createQQAdapter();
