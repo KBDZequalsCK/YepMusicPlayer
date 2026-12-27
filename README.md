@@ -4,7 +4,7 @@
 
 <h1 align="center">YepMusicPlayer</h1>
 
-<p align="center">基于 YesPlayMusic 开发的跨平台桌面音乐播放器。</p>
+<p align="center">基于 YesPlayMusic 开发的 macOS 桌面音乐播放器。</p>
 
 <p align="center">
   <a href="https://github.com/KBDZequalsCK/YepMusicPlayer/releases">下载正式版</a> ·
@@ -21,8 +21,8 @@ YepMusicPlayer 使用 Vue 2 和 Electron 构建，在 YesPlayMusic 0.4.11 的基
 - QQ 音乐扫码登录、平台切换及只读内容浏览
 - 播放队列、歌词、私人 FM、每日推荐和 Last.fm Scrobble
 - 浅色与深色外观、自定义快捷键和全局快捷键
-- macOS 菜单栏、Touch Bar，Windows 和 Linux 托盘支持
-- Web、macOS、Windows 和 Linux 构建
+- macOS 菜单栏与 Touch Bar 支持
+- Web 与 macOS 构建
 
 ## 技术栈
 

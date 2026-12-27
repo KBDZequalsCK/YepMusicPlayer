@@ -4,7 +4,7 @@
 
 ## 项目概况
 
-- **YepMusicPlayer** `0.4.11`：基于 YesPlayMusic 0.4.11 的跨平台桌面 / 网页音乐播放器。
+- **YepMusicPlayer** `0.4.11`：基于 YesPlayMusic 0.4.11 的 macOS 桌面 / 网页音乐播放器，当前只面向并发布 macOS 构建。
 - 技术栈：Vue 2.6 + Vuex 3 + Vue Router 3 + vue-cli 4（webpack 4）+ Electron 13.6.9 + electron-builder 23 + Howler + Dexie（IndexedDB）。
 - 已实现：网易云音乐（扫码登录、搜索、歌单、专辑、歌手、MV、云盘）、QQ 音乐（扫码登录、平台切换、只读搜索 / 歌单 / 详情）、播放队列、歌词、私人 FM、每日推荐、Last.fm Scrobble、外观与快捷键、Touch Bar / 托盘。
 - 仓库：`https://github.com/KBDZequalsCK/YepMusicPlayer`，分支 `master`。
@@ -68,7 +68,7 @@
 - `dist/`、`dist_electron/` 均在 `.gitignore`；可运行的打包 app 在 `dist_electron/mac/YepMusicPlayer.app`，dmg 在 `dist_electron/*.dmg`。删除 `dist_electron` 后需重新打包才能得到 app。
 - 重新打包不碰用户数据（`~/Library/Application Support/yepmusicplayer`），但会下载 Electron 运行时到 `~/Library/Caches/electron`。
 - GitHub Release `v0.4.11`：`YepMusicPlayer-mac-0.4.11-x64.dmg` 已用新构建覆盖；`v0.4.11` tag 已强制移动到 `8822857`（2026-12-27）。
-- `.github/workflows/build.yaml`：push 到 `master` 或 `v*` tag 会触发 GitHub Actions `Release`；tag 触发时 `release: true`，可能向该 tag 的 Release 上传 / 覆盖资产。push 前先确认影响。
+- `.github/workflows/build.yaml`：push 到 `master` 或 `v*` tag 会触发 GitHub Actions `Release`，现只跑 `macos-latest` 单个 job（原 Windows/Linux matrix 已移除）；tag 触发时 `release: true`，可能向该 tag 的 Release 上传 / 覆盖资产。push 前先确认影响。
 - 提交信息风格：简短英文祈使句（如 `Fix userData path to yepmusicplayer`）。
 
 ## 改动前 / 完成前检查
