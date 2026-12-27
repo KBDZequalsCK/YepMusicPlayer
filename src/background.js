@@ -42,7 +42,7 @@ const log = text => {
   console.log(`${clc.blueBright('[background.js]')} ${text}`);
 };
 
-app.setPath('userData', path.join(app.getPath('appData'), 'yesplaymusic'));
+app.setPath('userData', path.join(app.getPath('appData'), 'yepmusicplayer'));
 app.setName('YepMusicPlayer');
 
 const closeOnLinux = (e, win, store) => {
