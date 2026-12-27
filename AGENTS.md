@@ -61,8 +61,7 @@
 - `deliverables/02-tech-architecture.md`：技术方案与冻结契约；P1 看 §G（权威）。
 - `deliverables/03-product-design.md`：产品 / UI 设计（P1 见 §10）。
 - `deliverables/04-feature-plan.md`：任务卡（P0 历史 + P1 15 张卡）。
-- `deliverables/05-qa-report.md`、`06-release-report.md`：P0 阶段历史 QA / 发布记录，状态语句已过时，以代码与测试为准。
-- `.workbuddy/memory/`：上一个本地助手的工作记忆（已 gitignore，内容停在 2026-12-26，可能过时）。
+- 原 P0 阶段历史 QA / 发布记录（`deliverables/05-qa-report.md`、`06-release-report.md`）已从工作树移除，可在 Git 历史中查看。
 
 ## 构建 / 发布注意
 
