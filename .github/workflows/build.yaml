@@ -13,7 +13,7 @@ on:
 
 jobs:
   release:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
 
     steps:
       - name: Check out Git repository
@@ -32,7 +32,7 @@ jobs:
         run: |
           yarn --ignore-optional
           unm_version=$(node -e "console.log(require('./node_modules/@unblockneteasemusic/rust-napi/package.json').version)")
-          echo "::set-output name=unmver::${unm_version}"
+          echo "unmver=${unm_version}" >> "$GITHUB_OUTPUT"
         shell: bash
 
       - name: Install UNM dependencies for macOS

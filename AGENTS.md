@@ -73,7 +73,7 @@
 - `dist/`、`dist_electron/` 均在 `.gitignore`；可运行的打包 app 在 `dist_electron/mac/YepMusicPlayer.app`，dmg 在 `dist_electron/*.dmg`。删除 `dist_electron` 后需重新打包才能得到 app。
 - 重新打包不碰用户数据（`~/Library/Application Support/yepmusicplayer`），但会下载 Electron 运行时到 `~/Library/Caches/electron`。
 - GitHub Release `v0.4.11`：x64、arm64、universal 三套 DMG 均已用 Touch Bar 时序修复构建覆盖；`v0.4.11` tag 已强制移动到 `3939180`（2026-12-27），远端 SHA-256 与本地最终构建一致。
-- `.github/workflows/build.yaml`：push 到 `master` 或 `v*` tag 会触发 GitHub Actions `Release`，现只跑 `macos-latest` 单个 job（原 Windows/Linux matrix 已移除）；tag 触发时 `release: true`，可能向该 tag 的 Release 上传 / 覆盖资产。push 前先确认影响。
+- `.github/workflows/build.yaml`：push 到 `master` 或 `v*` tag 会触发 GitHub Actions `Release`，现只跑 `macos-26-intel` 单个 job（Intel x64 标准免费 runner；原 Windows/Linux matrix 已移除。`macos-latest` 现为 arm64，曾因 arm64 池容量不足排队满 15 分钟未分到 runner 被平台取消）；tag 触发时 `release: true`，可能向该 tag 的 Release 上传 / 覆盖资产。push 前先确认影响。
 - 提交信息风格：简短英文祈使句（如 `Fix userData path to yepmusicplayer`）。
 
 ## 改动前 / 完成前检查
