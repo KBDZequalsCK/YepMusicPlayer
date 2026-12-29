@@ -107,7 +107,7 @@ module.exports = {
           target: [
             {
               target: 'dmg',
-              arch: ['x64', 'arm64', 'universal'],
+              arch: ['x64'],
             },
           ],
           artifactName: '${productName}-${os}-${version}-${arch}.${ext}',
@@ -156,7 +156,7 @@ module.exports = {
             },
           ],
           category: 'Music',
-          icon: './build/icon.icns',
+          icon: './build/icons',
         },
         dmg: {
           icon: 'build/icons/icon.icns',
