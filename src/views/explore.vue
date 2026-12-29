@@ -15,12 +15,21 @@
         <router-link class="button" to="/search">搜索歌曲</router-link>
       </div>
       <div class="playlists">
-        <ReadOnlyPlaylistGrid :playlists="qqItems" />
-        <div v-if="qqLoading" class="qq-empty">正在加载 QQ 音乐内容...</div>
-        <div v-else-if="qqError" class="qq-empty">{{ qqError }}</div>
-        <div v-else-if="qqItems.length === 0" class="qq-empty">
-          这里还没有歌单
+        <div
+          v-if="!qqLoading && activeCategory === '我的歌单' && qqMyNeedLogin"
+          class="qq-empty"
+        >
+          登录 QQ 音乐后可查看我的歌单。
+          <router-link to="/login/qq">扫码登录 QQ 音乐</router-link>
         </div>
+        <template v-else>
+          <ReadOnlyPlaylistGrid :playlists="qqItems" />
+          <div v-if="qqLoading" class="qq-empty">正在加载 QQ 音乐内容...</div>
+          <div v-else-if="qqError" class="qq-empty">{{ qqError }}</div>
+          <div v-else-if="qqItems.length === 0" class="qq-empty">
+            这里还没有歌单
+          </div>
+        </template>
       </div>
     </div>
     <template v-else>
@@ -137,6 +146,7 @@ export default {
       qqCategories: ['推荐歌单', '我的歌单'],
       qqRecommendations: [],
       qqPlaylists: [],
+      qqMyNeedLogin: false,
       qqLoading: false,
       qqError: '',
     };
@@ -155,6 +165,11 @@ export default {
       if (this.activeCategory === '排行榜') return 'updateFrequency';
       if (this.activeCategory === '推荐歌单') return 'copywriter';
       return 'none';
+    },
+  },
+  watch: {
+    isQQ(value, oldValue) {
+      if (value !== oldValue) this.loadData();
     },
   },
   activated() {
@@ -196,6 +211,7 @@ export default {
         ? recommendations.data || []
         : [];
       this.qqPlaylists = playlists?.ok ? playlists.data || [] : [];
+      this.qqMyNeedLogin = playlists?.error?.code === 'NOT_LOGGED_IN';
       if (!recommendations?.ok && !playlists?.ok) {
         this.qqError =
           recommendations?.error?.message ||

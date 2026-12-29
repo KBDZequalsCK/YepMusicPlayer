@@ -3,13 +3,12 @@ import { getArtist } from '@/api/artist';
 import { trackScrobble, trackUpdateNowPlaying } from '@/api/lastfm';
 import { fmTrash, personalFM } from '@/api/others';
 import { getPlaylistDetail, intelligencePlaylist } from '@/api/playlist';
-import { getMP3, getTrackDetail, scrobble } from '@/api/track';
+import { getLyric, getMP3, getTrackDetail, scrobble } from '@/api/track';
 import store from '@/store';
-import { isAccountLoggedIn } from '@/utils/auth';
 import { normalizeImageUrl } from '@/utils/imageUrl';
 import { invokeProvider } from '@/services/music/remote';
 import { cacheTrackSource, getTrackSource } from '@/utils/db';
-import { isCreateTray, isMac } from '@/utils/platform';
+import { isCreateMpris, isCreateTray, isMac } from '@/utils/platform';
 import { Howl, Howler } from 'howler';
 import shuffle from 'lodash/shuffle';
 import { decode as base642Buffer } from '@/utils/base64';
@@ -25,6 +24,7 @@ const INDEX_IN_PLAY_NEXT = -1;
 const UNPLAYABLE_CONDITION = {
   PLAY_NEXT_TRACK: 'playNextTrack',
   PLAY_PREV_TRACK: 'playPrevTrack',
+  NO_SKIP: 'none',
 };
 
 const electron =
@@ -299,7 +299,7 @@ export default class {
     this._playing = isPlaying;
     if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
-      if (isMac) this._updateMediaSessionPositionState();
+      if (isCreateMpris || isMac) this._updateMediaSessionPositionState();
     }
     if (isCreateTray) {
       ipcRenderer?.send('updateTrayPlayState', this._playing);
@@ -374,6 +374,14 @@ export default class {
       if (progress !== this._progress) {
         this._progress = progress;
         localStorage.setItem('playerCurrentTrackTime', String(progress));
+      }
+      // macOS clients extrapolate from explicit play, pause and seek anchors.
+      // Periodic Howler samples can be slightly older than that local clock and
+      // make the lyric highlight jump backward. Linux MPRIS still receives the
+      // periodic position below.
+      if (isCreateMpris) {
+        this._updateMediaSessionPositionState();
+        ipcRenderer?.send('playerCurrentTrackTime', this._progress);
       }
     }, 1000);
   }
@@ -529,30 +537,29 @@ export default class {
     });
   }
   _getAudioSourceFromNetease(track, epoch = this._playbackEpoch) {
-    if (isAccountLoggedIn()) {
-      return getMP3(track.id).then(result => {
-        if (epoch !== this._playbackEpoch) return null;
-        if (!result.data[0]) return null;
-        if (!result.data[0].url) return null;
-        if (result.data[0].freeTrialInfo !== null) return null; // 跳过只能试听的歌曲
-        const source = result.data[0].url.replace(/^http:/, 'https:');
-        if (store.state.settings.automaticallyCacheSongs) {
-          cacheTrackSource(track, source, result.data[0].br);
-        }
-        return source;
-      });
-    } else {
-      return new Promise(resolve => {
-        resolve(`https://music.163.com/song/media/outer/url?id=${track.id}`);
-      });
-    }
+    // 统一走本地 NCM API 的 /song/url：outer/url 外链已被网易云废弃（302 跳 404 网页），
+    // 游客态非 VIP 歌曲同样可返回完整 MP3 地址，试听片段（freeTrialInfo）不作为完整音源播放
+    return getMP3(track.id).then(result => {
+      if (epoch !== this._playbackEpoch || !result || !result.data) return null;
+      if (!result.data[0]) return null;
+      if (!result.data[0].url) return null;
+      if (result.data[0].freeTrialInfo !== null) return null; // 跳过只能试听的歌曲
+      const source = result.data[0].url.replace(/^http:/, 'https:');
+      if (store.state.settings.automaticallyCacheSongs) {
+        cacheTrackSource(track, source, result.data[0].br);
+      }
+      return source;
+    });
   }
   _getAudioSourceFromQQ(track, epoch = this._playbackEpoch) {
     return invokeProvider('qq', 'track.playUrl', {
       id: String(track.id),
       ...(track.mediaMid ? { mediaMid: track.mediaMid } : {}),
     }).then(result => {
-      if (epoch !== this._playbackEpoch || !result || !result.ok) return null;
+      if (epoch !== this._playbackEpoch) return null;
+      this._lastQQPlayError =
+        result && result.ok ? null : (result && result.error?.code) || null;
+      if (!result || !result.ok) return null;
       this._updateMediaSessionMetaData(track);
       return result.data && result.data.url ? result.data.url : null;
     });
@@ -662,7 +669,13 @@ export default class {
     this._playlistSource = { type: 'qq', id: playlistId || 0 };
     this._currentTrack = track;
     this._enabled = true;
-    return this._replaceCurrentTrackAudio(track, true, false);
+    // 用户显式双击指定曲目时若无可用音源，停留在该曲给一次明确提示，不连环跳过整个列表
+    return this._replaceCurrentTrackAudio(
+      track,
+      true,
+      false,
+      UNPLAYABLE_CONDITION.NO_SKIP
+    );
   }
   _playQQQueueIndex(
     index,
@@ -734,15 +747,21 @@ export default class {
         }
         return replaced;
       } else {
-        store.dispatch(
-          'showToast',
-          track.source === 'qq'
-            ? track.pay && track.pay.playRequired
-              ? `QQ音乐标记《${track.name}》需会员或付费，当前未提供播放地址`
-              : `QQ音乐当前未提供《${track.name}》的播放地址，可能受版权限制`
-            : `无法播放 ${track.name}`
-        );
+        let toastText = `无法播放 ${track.name}`;
+        if (track.source === 'qq') {
+          if (track.pay && track.pay.playRequired) {
+            toastText = `《${track.name}》是 QQ 会员/付费曲目，请扫码登录 QQ 会员账号后播放`;
+          } else if (this._lastQQPlayError === 'NO_PLAY_URL') {
+            toastText = `《${track.name}》暂无免费音源，可尝试登录 QQ 音乐后重试`;
+          } else {
+            toastText = `QQ音乐当前未提供《${track.name}》的播放地址，可能受版权限制`;
+          }
+        }
+        store.dispatch('showToast', toastText);
         switch (ifUnplayableThen) {
+          case UNPLAYABLE_CONDITION.NO_SKIP:
+            this._setPlaying(false, false);
+            break;
           case UNPLAYABLE_CONDITION.PLAY_NEXT_TRACK:
             this._playNextTrack(this.isPersonalFM);
             break;
@@ -852,10 +871,49 @@ export default class {
 
     navigator.mediaSession.metadata = new window.MediaMetadata(metadata);
     if (isMac) this._publishTouchBarPlayerState(0, this._playing, 'track');
+    if (isCreateMpris) this._updateMediaSessionPositionState();
     // A new track can be announced while Howler still points at the previous
     // track. Publish an explicit zero position so macOS Now Playing clients
     // never inherit the previous track's elapsed time.
     if (isMac) this._updateMediaSessionPositionState(0);
+    if (isCreateMpris) {
+      this._updateMprisState(track, metadata);
+    }
+  }
+  // OSDLyrics 会检测 Mpris 状态并寻找对应歌词文件，所以要在更新 Mpris 状态之前保证歌词下载完成
+  async _updateMprisState(track, metadata) {
+    const epoch = this._playbackEpoch;
+    if (!store.state.settings.enableOsdlyricsSupport) {
+      return ipcRenderer?.send('metadata', metadata);
+    }
+
+    let lyricContent;
+    if (track.source === 'qq') {
+      const result = await invokeProvider('qq', 'track.lyric', {
+        id: String(track.id),
+      });
+      lyricContent = {
+        lrc: { lyric: result.ok ? result.data?.lyric || '' : '' },
+      };
+    } else {
+      lyricContent = await getLyric(track.id);
+    }
+
+    if (epoch !== this._playbackEpoch) return;
+    if (!lyricContent.lrc || !lyricContent.lrc.lyric) {
+      return ipcRenderer?.send('metadata', metadata);
+    }
+
+    ipcRenderer.send('sendLyrics', {
+      track,
+      lyrics: lyricContent.lrc.lyric,
+    });
+
+    ipcRenderer.on('saveLyricFinished', () => {
+      if (epoch === this._playbackEpoch) {
+        ipcRenderer?.send('metadata', metadata);
+      }
+    });
   }
   _updateMediaSessionPositionState(positionOverride) {
     if ('mediaSession' in navigator === false) {
@@ -1097,6 +1155,20 @@ export default class {
         navigator.mediaSession.playbackState = 'none';
       }
     });
+    runWithoutThrow(() => {
+      if (isCreateMpris) {
+        ipcRenderer?.send('metadata', {
+          trackId: 0,
+          artwork: [{ src: '' }],
+          length: 0,
+          title: '',
+          album: '',
+          artist: '',
+          url: '',
+        });
+      }
+      ipcRenderer?.send('playerCurrentTrackTime', 0);
+    });
     return true;
   }
 
@@ -1115,7 +1187,7 @@ export default class {
     const epoch = this._playbackEpoch;
     const actionEpoch = ++this._playPauseEpoch;
     const howler = this._howler;
-    const position = this.seek();
+    const position = this.seek(null, false);
     this._pausePending = Boolean(howler?.playing());
     // Publish the user action immediately. Waiting for Howler's fade callback
     // leaves MediaSession/TouchBar one animation window behind.
@@ -1146,7 +1218,7 @@ export default class {
     if (howler?.playing() && !resumePauseFade) return;
     const epoch = this._playbackEpoch;
     const actionEpoch = ++this._playPauseEpoch;
-    const position = this.seek();
+    const position = this.seek(null, false);
     this._pausePending = false;
 
     if (
@@ -1203,19 +1275,24 @@ export default class {
       this.play();
     }
   }
-  seek(time = null) {
+  seek(time = null, sendMpris = true) {
     if (time !== null && Number.isFinite(Number(time))) {
       const duration = Math.max(0, Number(this.currentTrackDuration) || 0);
       const position = Math.min(duration, Math.max(0, Number(time)));
       this._howler?.seek(position);
       this._progress = position;
       localStorage.setItem('playerCurrentTrackTime', String(position));
+      if (isCreateMpris && sendMpris) {
+        ipcRenderer?.send('seeked', position);
+      }
       // Publish one position update for every explicit seek (UI or system).
-      if (isMac) this._updateMediaSessionPositionState();
+      // The playback timer remains Linux-only to avoid snapping macOS clients
+      // back to a stale Howler sample during normal playback.
+      if (isCreateMpris || isMac) this._updateMediaSessionPositionState();
       if (isMac)
         this._publishTouchBarPlayerState(position, this._playing, 'seek');
       if (this._playing)
-        this._playDiscordPresence(this._currentTrack, this.seek());
+        this._playDiscordPresence(this._currentTrack, this.seek(null, false));
     }
     return this._howler === null ? 0 : this._howler.seek();
   }
@@ -1243,6 +1320,8 @@ export default class {
     this._isPersonalFM = false;
     this._qqQueue = [];
     this._qqCurrent = 0;
+    // 清空上一首曲目来源，防止旧 QQ 曲目状态让新的网易云列表误入 QQ 分支并在空队列中静默返回
+    this._currentTrack = { id: 0 };
     this.list = trackIDs;
     this.current = 0;
     this._playlistSource = {
@@ -1330,6 +1409,10 @@ export default class {
   sendSelfToIpcMain() {
     if (process.env.IS_ELECTRON !== true) return false;
     let liked = store.state.liked.songs.includes(this.currentTrack.id);
+    ipcRenderer?.send('player', {
+      playing: this.playing,
+      likedCurrentTrack: liked,
+    });
     setTrayLikeState(liked);
   }
 
@@ -1341,9 +1424,15 @@ export default class {
     } else {
       this.repeatMode = 'on';
     }
+    if (isCreateMpris) {
+      ipcRenderer?.send('switchRepeatMode', this.repeatMode);
+    }
   }
   switchShuffle() {
     this.shuffle = !this.shuffle;
+    if (isCreateMpris) {
+      ipcRenderer?.send('switchShuffle', this.shuffle);
+    }
   }
   switchReversed() {
     this.reversed = !this.reversed;

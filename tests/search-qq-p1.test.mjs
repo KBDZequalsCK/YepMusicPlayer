@@ -36,6 +36,7 @@ const STUBS = {
       loading: { type: Boolean },
       total: { type: Number },
       emptyText: { type: String },
+      playable: { type: Boolean },
     },
   },
 };
@@ -188,7 +189,14 @@ async function setup({
   const store = {
     state: {
       data: { activeSource },
-      player: { appendTrackToPlayerList: t => calls.player.push(t) },
+      player: {
+        playQQTrack: (track, list, id) =>
+          calls.player.push({ method: 'playQQTrack', track, list, id }),
+        appendTrackToPlayerList: track =>
+          calls.player.push({ method: 'appendTrackToPlayerList', track }),
+        replacePlaylist: (...args) =>
+          calls.player.push({ method: 'replacePlaylist', args }),
+      },
     },
   };
   const page = {
@@ -730,12 +738,33 @@ test('空关键词切回网易云不发任何 NCM 请求', async () => {
   assert.deepEqual(plain(h.page.qqTracks), []);
 });
 
-test('QQ 下 playTrackInSearchResult 不写网易云队列', async () => {
-  const h = await setup({ auto: ok([qqTrack(1)], 1) });
+test('QQ 搜索结果双击只进入 QQ 播放队列，绝不写网易云队列或触发网易云请求', async () => {
+  const h = await setup({ activeSource: 'qq', auto: ok([qqTrack(1)], 1) });
   h.component.created.call(h.page);
   await flush();
-  h.page.playTrackInSearchResult('1');
-  assert.equal(h.calls.player.length, 0);
+  h.page.qqTracks = [qqTrack(1), qqTrack(2)];
+  const t1 = qqTrack(1);
+
+  h.page.playQQTrackInSearch(t1);
+  assert.equal(h.calls.player.length, 1);
+  assert.equal(h.calls.player[0].method, 'playQQTrack');
+  assert.equal(h.calls.player[0].track.id, t1.id);
+  assert.deepEqual(
+    plain(h.calls.player[0].list).map(t => t.id),
+    ['1', '2']
+  );
+  assert.equal(h.calls.ncmSearch.length, 0);
+  assert.equal(h.calls.ncmDetail.length, 0);
+  assert.equal(SCRIPT.includes('appendTrackToPlayerList'), false);
+
+  // 非 QQ 曲目一律拒绝进入 QQ 队列（跨平台隔离）
+  h.page.playQQTrackInSearch({ id: 11, source: 'netease', name: 'NCM曲' });
+  assert.equal(h.calls.player.length, 1);
+
+  // 非 QQ 激活平台下不执行 QQ 播放
+  h.setSource('netease');
+  h.page.playQQTrackInSearch(t1);
+  assert.equal(h.calls.player.length, 1);
 });
 
 test('网易云分支保持 5 组搜索与 getTrackDetail 原调用', async () => {
@@ -806,11 +835,11 @@ async function mount({ activeSource = 'qq', keywords = '周杰伦', auto } = {})
   return { ...h, instance, view: walk(instance._render()) };
 }
 
-test('QQ 模板只渲染只读列表，无 see-more 链接与任何事件', async () => {
+test('QQ 模板渲染带播放事件的 QQ 列表，无 see-more 链接与网易云组件', async () => {
   const { view, calls } = await mount({ auto: ok([qqTrack(1)], 1) });
   assert.ok(view.components.includes('ReadOnlyTrackList'));
   assert.deepEqual(view.links, []);
-  assert.deepEqual(view.events, []);
+  assert.deepEqual([...new Set(view.events)], ['play']);
   for (const name of ['TrackList', 'MvRow', 'CoverRow']) {
     assert.equal(view.components.includes(name), false);
   }

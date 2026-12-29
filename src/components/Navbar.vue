@@ -1,6 +1,8 @@
 <template>
   <div>
-    <nav>
+    <nav :class="{ 'has-custom-titlebar': hasCustomTitlebar }">
+      <Win32Titlebar v-if="enableWin32Titlebar" />
+      <LinuxTitlebar v-if="enableLinuxTitlebar" />
       <div class="navigation-buttons">
         <button-icon @click.native="go('back')"
           ><svg-icon icon-class="arrow-left"
@@ -27,7 +29,7 @@
       <div class="right-part">
         <div class="search-box">
           <div class="container" :class="{ active: inputFocus }">
-            <svg-icon icon-class="search" />
+            <svg-icon icon-class="search" @click.native="doSearch" />
             <div class="input">
               <input
                 ref="searchInput"
@@ -81,6 +83,12 @@
 import { mapState } from 'vuex';
 import { isLooseLoggedIn } from '@/utils/auth';
 
+// import icons for win32 title bar
+// icons by https://github.com/microsoft/vscode-codicons
+import 'vscode-codicons/dist/codicon.css';
+
+import Win32Titlebar from '@/components/Win32Titlebar.vue';
+import LinuxTitlebar from '@/components/LinuxTitlebar.vue';
 import ContextMenu from '@/components/ContextMenu.vue';
 import ButtonIcon from '@/components/ButtonIcon.vue';
 import AppImage from '@/components/AppImage.vue';
@@ -89,6 +97,8 @@ import ProviderSwitcher from '@/components/ProviderSwitcher.vue';
 export default {
   name: 'Navbar',
   components: {
+    Win32Titlebar,
+    LinuxTitlebar,
     ButtonIcon,
     ContextMenu,
     AppImage,
@@ -99,6 +109,8 @@ export default {
       inputFocus: false,
       langs: ['zh-CN', 'zh-TW', 'en', 'tr'],
       keywords: '',
+      enableWin32Titlebar: false,
+      enableLinuxTitlebar: false,
     };
   },
   computed: {
@@ -121,23 +133,47 @@ export default {
         ? this.data.user.avatarUrl
         : '';
     },
+    hasCustomTitlebar() {
+      return this.enableWin32Titlebar || this.enableLinuxTitlebar;
+    },
+  },
+  created() {
+    if (process.platform === 'win32') {
+      this.enableWin32Titlebar = true;
+    } else if (
+      process.platform === 'linux' &&
+      this.settings.linuxEnableCustomTitlebar
+    ) {
+      this.enableLinuxTitlebar = true;
+    }
   },
   methods: {
     go(where) {
       if (where === 'back') this.$router.go(-1);
       else this.$router.go(1);
     },
-    doSearch() {
-      if (!this.keywords) return;
+    doSearch(event) {
+      // 中文输入法组合期间的回车用于选词上屏，此时 v-model 尚未更新，不能触发搜索
+      if (
+        event &&
+        (event.isComposing ||
+          event.keyCode === 229 ||
+          event.key === 'Process' ||
+          event.key === 'Unidentified')
+      ) {
+        return;
+      }
+      const keywords = (this.keywords || '').trim();
+      if (!keywords) return;
       if (
         this.$route.name === 'search' &&
-        this.$route.params.keywords === this.keywords
+        this.$route.params.keywords === keywords
       ) {
         return;
       }
       this.$router.push({
         name: 'search',
-        params: { keywords: this.keywords },
+        params: { keywords },
       });
     },
     showUserProfileMenu(e) {
@@ -201,6 +237,11 @@ nav {
   nav {
     background-color: var(--color-body-bg);
   }
+}
+
+nav.has-custom-titlebar {
+  padding-top: 20px;
+  -webkit-app-region: no-drag;
 }
 
 .navigation-buttons {
@@ -280,6 +321,8 @@ nav {
     width: 15px;
     color: var(--color-text);
     opacity: 0.28;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
     margin: {
       left: 8px;
       right: 4px;

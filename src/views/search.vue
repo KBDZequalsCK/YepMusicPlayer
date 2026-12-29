@@ -97,6 +97,9 @@
         :loading="qqLoading"
         :total="qqTotal"
         :empty-text="qqEmptyText"
+        :playable="true"
+        title="双击播放（免费曲目可直接播放，VIP/付费曲目需登录 QQ）"
+        @play="playQQTrackInSearch"
       />
     </div>
   </div>
@@ -235,11 +238,10 @@ export default {
   },
   methods: {
     ...mapActions(['showToast']),
-    playTrackInSearchResult(id) {
-      // QQ 只读：任何路径都不得把 QQ 曲目写入网易云播放队列
-      if (this.isQQ) return;
-      let track = this.tracks.find(t => t.id === id);
-      this.$store.state.player.appendTrackToPlayerList(track, true);
+    playQQTrackInSearch(track) {
+      // 只写入 QQ 播放队列，绝不把 QQ 曲目混入网易云队列或触发网易云请求
+      if (!this.isQQ || !track || track.source !== 'qq') return;
+      this.$store.state.player.playQQTrack(track, this.qqTracks, 0);
     },
     search(type = 'all', generation = this.generation) {
       let showToast = this.showToast;

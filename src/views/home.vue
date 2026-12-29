@@ -20,7 +20,14 @@
           <router-link to="/explore?category=我的歌单">查看全部</router-link>
         </div>
         <ReadOnlyPlaylistGrid :playlists="qqPlaylists" />
-        <div v-if="!qqLoading && qqPlaylists.length === 0" class="qq-empty">
+        <div v-if="!qqLoading && qqMyNeedLogin" class="qq-empty">
+          登录 QQ 音乐后可查看我的歌单，上方 QQ 公开歌单可直接浏览。
+          <router-link to="/login/qq">扫码登录 QQ 音乐</router-link>
+        </div>
+        <div
+          v-else-if="!qqLoading && qqPlaylists.length === 0"
+          class="qq-empty"
+        >
           还没有可显示的 QQ 歌单
         </div>
       </div>
@@ -131,6 +138,7 @@ export default {
       },
       qqRecommendations: [],
       qqPlaylists: [],
+      qqMyNeedLogin: false,
       qqLoading: false,
       qqError: '',
       qqGeneration: 0,
@@ -143,6 +151,12 @@ export default {
     },
     byAppleMusic() {
       return byAppleMusic;
+    },
+  },
+  watch: {
+    isQQ(value, oldValue) {
+      // 切换平台后即使路由原地不变（如网易云首页 / → 未登录 QQ 首页 /），也等 DOM 分支更新后按当前平台重载数据
+      if (value !== oldValue) this.$nextTick(() => this.loadData());
     },
   },
   activated() {
@@ -192,7 +206,8 @@ export default {
           this.topList.ids.includes(l.id)
         );
       });
-      this.$refs.DailyTracksCard.loadDailyTracks();
+      if (this.$refs.DailyTracksCard)
+        this.$refs.DailyTracksCard.loadDailyTracks();
     },
     async loadQQData() {
       const generation = ++this.qqGeneration;
@@ -207,6 +222,7 @@ export default {
         ? recommendations.data || []
         : [];
       this.qqPlaylists = playlists?.ok ? playlists.data || [] : [];
+      this.qqMyNeedLogin = playlists?.error?.code === 'NOT_LOGGED_IN';
       if (!recommendations?.ok && !playlists?.ok) {
         this.qqError =
           recommendations?.error?.message ||

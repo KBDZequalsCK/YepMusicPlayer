@@ -187,11 +187,18 @@ export default {
     showLibraryDefault: 'Kitaplık Varsayılanını göster',
     subTitleDefault: 'Show Alias for Subtitle by default',
     enableReversedMode: 'Enable Reversed Mode (Experimental)',
+    enableCustomTitlebar: 'Enable custom title bar (Need restart)',
     lyricsBackground: {
       text: 'Şarkı Sözleri Arka Planını Göster',
       off: 'kapalı',
       on: 'açık',
       dynamic: 'dinamik(Yüksek GPU kullanımı)',
+    },
+    closeAppOption: {
+      text: 'Close App...',
+      ask: 'Ask',
+      exit: 'Exit',
+      minimizeToTray: 'Küçült',
     },
     unm: {
       enable: 'Enable',

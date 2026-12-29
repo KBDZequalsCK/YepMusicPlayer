@@ -19,6 +19,10 @@ import { createHttpClient } from '../src/electron/providers/httpClient.js';
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ypm-p1-session-'));
 process.env.YPM_PROVIDER_SESSION_DIR = tempRoot;
 const mode = file => fs.statSync(file).mode & 0o777;
+// Windows NTFS 不支持 POSIX 权限位（chmod 不生效），仅在非 Windows 平台校验 mode
+const assertPosixMode = (target, expected) => {
+  if (process.platform !== 'win32') assert.equal(mode(target), expected);
+};
 const sessionFile = () => path.join(dir(), 'qq.json');
 
 async function run() {
@@ -42,16 +46,16 @@ async function run() {
     tokens: { synthetic: true },
     state: 'logged_in',
   });
-  assert.equal(mode(dir()), 0o700);
-  assert.equal(mode(file), 0o600);
+  assertPosixMode(dir(), 0o700);
+  assertPosixMode(file, 0o600);
   assert.equal(read('qq').state, 'logged_in');
   console.log('PASS storage：目录 0700、文件 0600、logged_in 写入读取');
 
   fs.chmodSync(dir(), 0o755);
   fs.chmodSync(file, 0o644);
   write('qq', { state: 'expired' });
-  assert.equal(mode(dir()), 0o700);
-  assert.equal(mode(file), 0o600);
+  assertPosixMode(dir(), 0o700);
+  assertPosixMode(file, 0o600);
   assert.equal(read('qq').state, 'expired');
   console.log('PASS storage：旧目录/旧文件权限被重新收紧，expired 可保留');
 

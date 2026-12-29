@@ -58,19 +58,18 @@ export async function switchProvider(source) {
     }
 
     store.commit('updateData', { key: 'activeSource', value: source });
-    // 各平台会话独立保留；仅目标平台明确需要登录时才进入扫码恢复流程。
-    const needsLogin =
+    // 各平台会话独立保留；QQ 未登录也可先浏览 QQ 公开内容，网易云切到未登录仍进扫码页。
+    let needsLogin =
       source === 'qq' ? target.state !== 'logged_in' : !target.loggedIn;
     const expired = source === 'qq' && target.state === 'expired';
     let route = '/library';
     let message = `已切换到 ${target.name}`;
     if (needsLogin && source === 'qq') {
-      route = expired
-        ? '/login/qq?from=switch&reason=expired'
-        : '/login/qq?from=switch';
+      needsLogin = false;
+      route = '/';
       message = expired
-        ? 'QQ音乐登录已过期，请重新扫码；原平台登录状态已保留'
-        : 'QQ音乐与网易云音乐账号不互通，请扫码登录；原平台登录状态已保留';
+        ? 'QQ音乐登录已过期，当前可免登录浏览 QQ 公开内容；原平台登录状态已保留'
+        : 'QQ音乐当前可免登录浏览公开内容，账号与网易云不互通；原平台登录状态已保留';
     } else if (needsLogin) {
       route = '/login/account?from=switch';
       message =
