@@ -48,6 +48,7 @@ export default {
   data() {
     return {
       playlists: [],
+      adding: false,
     };
   },
   computed: {
@@ -70,11 +71,22 @@ export default {
       },
     },
     ownPlaylists() {
+      const userId = this.data && this.data.user && this.data.user.userId;
       return this.liked.playlists.filter(
         p =>
-          p.creator.userId === this.data.user.userId &&
+          p.creator &&
+          p.creator.userId === userId &&
           p.id !== this.data.likedSongPlaylistID
       );
+    },
+  },
+  watch: {
+    show(value) {
+      if (value && this.$store && typeof this.$store.dispatch === 'function') {
+        Promise.resolve(this.$store.dispatch('fetchLikedPlaylist')).catch(
+          () => {}
+        );
+      }
     },
   },
   methods: {
@@ -84,18 +96,34 @@ export default {
       this.show = false;
     },
     addTrackToPlaylist(playlistID) {
-      addOrRemoveTrackFromPlaylist({
+      if (this.adding) return Promise.resolve(false);
+      this.adding = true;
+      return addOrRemoveTrackFromPlaylist({
         op: 'add',
         pid: playlistID,
         tracks: this.modals.addTrackToPlaylistModal.selectedTrackID,
-      }).then(data => {
-        if (data.body.code === 200) {
-          this.show = false;
-          this.showToast(locale.t('toast.savedToPlaylist'));
-        } else {
-          this.showToast(data.body.message);
-        }
-      });
+      })
+        .then(data => {
+          const code = data && (data.code || (data.body && data.body.code));
+          if (Number(code) === 200) {
+            this.show = false;
+            this.showToast(locale.t('toast.savedToPlaylist'));
+            return true;
+          }
+          const message =
+            (data && data.body && (data.body.message || data.body.msg)) ||
+            (data && (data.message || data.msg)) ||
+            '添加到歌单失败，请稍后重试';
+          this.showToast(message);
+          return false;
+        })
+        .catch(() => {
+          this.showToast('添加到歌单失败，请稍后重试');
+          return false;
+        })
+        .finally(() => {
+          this.adding = false;
+        });
     },
     newPlaylist() {
       this.updateModal({

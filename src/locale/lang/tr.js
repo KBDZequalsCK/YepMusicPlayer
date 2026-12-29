@@ -232,6 +232,8 @@ export default {
   contextMenu: {
     play: 'Oynat',
     addToQueue: 'Sonrakini Oynat',
+    playNext: 'Sonraki çal',
+    addToCurrentQueue: 'Geçerli listeye ekle',
     saveToMyLikedSongs: 'Beğendiğim Müziklere Kaydet',
     removeFromMyLikedMüzikler: 'Beğendiğim Müziklerden Kaldır',
     saveToLibrary: 'Save to library',

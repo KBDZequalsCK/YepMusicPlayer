@@ -33,6 +33,10 @@ async function checkFrozenContract() {
       'track.detail',
       'track.playUrl',
       'track.lyric',
+      'track.like',
+      'track.likeStatus',
+      'playlist.writable',
+      'playlist.addTrack',
     ];
     if (
       PROVIDER_IDS.length !== 2 ||
@@ -88,7 +92,7 @@ const suites = [
     'provider-startup-p1.test.mjs',
     true,
   ],
-  ['E1 只读组件禁播放/右键/收藏/编辑', 'readonly-components-p1.test.mjs', true],
+  ['E1 QQ歌曲列表交互与只读网格契约', 'readonly-components-p1.test.mjs', true],
   ['E2 QQ search NCM=0/乱序 generation', 'search-qq-p1.test.mjs', true],
   ['E3 QQ library NCM=0/公开资料隔离', 'library-qq-p1.test.mjs', true],
   ['E4 QQ playlist NCM=0/只读与分批', 'playlist-qq-p1.test.mjs', true],

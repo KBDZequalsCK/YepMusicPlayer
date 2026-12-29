@@ -115,8 +115,12 @@
                 </div>
                 <div class="buttons">
                   <button-icon
-                    :title="$t('player.like')"
-                    @click.native="likeATrack(player.currentTrack.id)"
+                    :title="
+                      player.isCurrentTrackLiked
+                        ? $t('player.unlike')
+                        : $t('player.like')
+                    "
+                    @click.native="likeCurrentTrack"
                   >
                     <svg-icon
                       :icon-class="
@@ -325,9 +329,7 @@ import AppImage from '@/components/AppImage.vue';
 import { normalizeImageUrl } from '@/utils/imageUrl';
 import * as Vibrant from 'node-vibrant/dist/vibrant.worker.min.js';
 import Color from 'color';
-import { isAccountLoggedIn } from '@/utils/auth';
 import { hasListSource, getListSourcePath } from '@/utils/playList';
-import locale from '@/locale';
 import { invokeProvider } from '@/services/music';
 
 const electron =
@@ -582,22 +584,12 @@ export default {
         document.exitFullscreen();
       }
     },
+    likeCurrentTrack() {
+      this.$store.dispatch('likeCurrentTrack');
+    },
     addToPlaylist() {
-      if (!isAccountLoggedIn()) {
-        this.showToast(locale.t('toast.needToLogin'));
-        return;
-      }
-      this.$store.dispatch('fetchLikedPlaylist');
-      this.updateModal({
-        modalName: 'addTrackToPlaylistModal',
-        key: 'show',
-        value: true,
-      });
-      this.updateModal({
-        modalName: 'addTrackToPlaylistModal',
-        key: 'selectedTrackID',
-        value: this.currentTrack?.id,
-      });
+      if (!this.currentTrack || !this.currentTrack.id) return;
+      this.$store.dispatch('openAddTrackToPlaylist', this.currentTrack);
     },
     playPrevTrack() {
       this.player.playPrevTrack();

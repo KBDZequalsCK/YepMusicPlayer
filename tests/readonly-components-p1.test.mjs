@@ -17,6 +17,12 @@ const AppImage = {
   name: 'AppImage',
   props: ['src', 'size', 'source', 'alt', 'fallback'],
 };
+const ContextMenu = {
+  name: 'ContextMenu',
+  render(h) {
+    return h('div', { class: 'stub-context-menu' }, this.$slots.default);
+  },
+};
 Vue.component('RouterLink', { name: 'RouterLink', props: ['to'] });
 
 async function loadComponent(path) {
@@ -26,8 +32,12 @@ async function loadComponent(path) {
   assert.deepEqual(compiled.errors, []);
   const script = sfc.script.content
     .replace("import AppImage from '@/components/AppImage.vue';", '')
+    .replace("import ContextMenu from '@/components/ContextMenu.vue';", '')
     .replace('export default', 'return');
-  const options = new Function('AppImage', script)(AppImage);
+  const options = new Function('AppImage', 'ContextMenu', script)(
+    AppImage,
+    ContextMenu
+  );
   options.render = new Function(compiled.render);
   options.staticRenderFns = compiled.staticRenderFns.map(
     render => new Function(render)
@@ -36,7 +46,17 @@ async function loadComponent(path) {
 }
 
 function render(options, propsData) {
-  const vm = new Vue({ ...options, propsData });
+  const vm = new Vue({
+    ...options,
+    propsData,
+    beforeCreate() {
+      this.$store = {
+        state: { liked: { qqSongs: [] }, player: {} },
+        dispatch: () => Promise.resolve({ ok: true }),
+        commit() {},
+      };
+    },
+  });
   const root = vm._render();
   const result = { images: [], links: [], keys: [], text: '', events: [] };
   const texts = [];
@@ -99,31 +119,31 @@ const playlistComponent = await loadComponent(
   '../src/components/ReadOnlyPlaylistGrid.vue'
 );
 
-test('静态扫描：只允许显式 playable 后双击播放，无右键/收藏/编辑依赖', () => {
+test('静态扫描：歌曲列表支持双击播放、右键菜单与喜欢/歌单交互且不碰网易云接口；歌单网格保持只读', () => {
   for (const { source } of [trackComponent, playlistComponent]) {
+    assert.doesNotMatch(source, /\$emit\(\s*['"](?!play['"])/);
+    assert.doesNotMatch(source, /import\s+.*(?:TrackList|Cover|Player|Dexie)/);
     if (source === trackComponent.source) {
       assert.match(source, /@dblclick="playable && \$emit\('play', track\)"/);
+      assert.match(source, /contextmenu/);
+      assert.match(source, /下一首播放/);
+      assert.match(source, /加入当前播放列表/);
+      assert.match(source, /添加到歌单/);
       assert.doesNotMatch(
         source,
-        /@(click|contextmenu|mouseover|mouseleave|keydown|keyup)\b|v-on:/
+        /@\/api\/|\blikeATrack\b|getTrackDetail|addOrRemoveTrackFromPlaylist/
       );
     } else {
       assert.doesNotMatch(
         source,
         /@(click|dblclick|contextmenu|mouseover|mouseleave|keydown|keyup)\b|v-on:/
       );
+      assert.doesNotMatch(source, /\$store|\$router/);
     }
-    assert.doesNotMatch(source, /\$store|\$router/);
-    assert.doesNotMatch(source, /\$emit(?!\('play', track\))/);
-    assert.doesNotMatch(
-      source,
-      /playTrack|playFirstTrack|addToQueue|likeATrack|deletePlaylist|editPlaylist/
-    );
-    assert.doesNotMatch(source, /import\s+.*(?:TrackList|Cover|Player|Dexie)/);
   }
 });
 
-test('歌曲列表 key=uid，songmid 保持字符串，歌手/专辑纯文本且无导航', () => {
+test('歌曲列表 key=uid，songmid 保持字符串，歌手/专辑纯文本且无导航，保留双击播放并新增右键与行内操作', () => {
   const fixture = track();
   const originalId = fixture.id;
   const output = render(trackComponent.options, {
@@ -134,7 +154,9 @@ test('歌曲列表 key=uid，songmid 保持字符串，歌手/专辑纯文本且
   assert.equal(fixture.id, originalId);
   assert.equal(typeof fixture.id, 'string');
   assert.equal(output.links.length, 0);
-  assert.deepEqual(output.events, ['dblclick']);
+  assert.ok(output.events.includes('dblclick'), '保留双击播放');
+  assert.ok(output.events.includes('contextmenu'), '新增右键菜单');
+  assert.ok(output.events.includes('click'), '新增行内喜欢/更多按钮');
   assert.match(output.text, /测试歌曲/);
   assert.match(output.text, /测试歌手/);
   assert.match(output.text, /测试专辑/);

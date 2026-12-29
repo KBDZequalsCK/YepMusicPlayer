@@ -14,7 +14,6 @@ export function getArtist(id) {
     method: 'get',
     params: {
       id,
-      timestamp: new Date().getTime(),
     },
   }).then(async data => {
     if (!isAccountLoggedIn()) {

@@ -246,6 +246,8 @@ export default {
   contextMenu: {
     play: 'Play',
     addToQueue: 'Add to queue',
+    playNext: 'Play next',
+    addToCurrentQueue: 'Add to current queue',
     saveToMyLikedSongs: 'Save to my Liked Songs',
     removeFromMyLikedSongs: 'Remove from my Liked Songs',
     saveToLibrary: 'Save to library',

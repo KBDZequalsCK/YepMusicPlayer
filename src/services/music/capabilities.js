@@ -17,6 +17,10 @@ export const PROVIDER_META = [
       'track.detail',
       'track.playUrl',
       'track.lyric',
+      'track.like',
+      'track.likeStatus',
+      'playlist.writable',
+      'playlist.addTrack',
     ],
   },
 ];

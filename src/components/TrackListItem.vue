@@ -69,15 +69,17 @@
       <div></div>
     </div>
 
-    <div v-if="showLikeButton" class="actions">
-      <button @click="likeThisSong">
-        <svg-icon
-          icon-class="heart"
-          :style="{
-            visibility: focus && !isLiked ? 'visible' : 'hidden',
-          }"
-        ></svg-icon>
-        <svg-icon v-show="isLiked" icon-class="heart-solid"></svg-icon>
+    <div v-if="showLikeButton" class="actions" @dblclick.stop>
+      <button
+        class="like-btn"
+        :class="{ liked: isLiked }"
+        :title="isLiked ? '取消喜欢' : '喜欢'"
+        @click.stop="likeThisSong"
+      >
+        <svg-icon :icon-class="isLiked ? 'heart-solid' : 'heart'"></svg-icon>
+      </button>
+      <button class="more-btn" title="更多操作" @click.stop="openMenu">
+        <svg-icon icon-class="more"></svg-icon>
       </button>
     </div>
     <div v-if="showTrackTime" class="time">
@@ -197,7 +199,7 @@ export default {
         : true;
     },
     showLikeButton() {
-      return this.type !== 'tracklist' && this.type !== 'cloudDisk';
+      return this.type !== 'cloudDisk';
     },
     showOrderNumber() {
       return this.type === 'album';
@@ -221,6 +223,11 @@ export default {
     likeThisSong() {
       this.$parent.likeATrack(this.track.id);
     },
+    openMenu(e) {
+      if (this.$parent && typeof this.$parent.openMenu === 'function') {
+        this.$parent.openMenu(e, this.trackProp, this.trackNo - 1);
+      }
+    },
   },
 };
 </script>
@@ -232,12 +239,13 @@ button {
   align-items: center;
   padding: 8px;
   background: transparent;
+  color: var(--color-text);
   border-radius: 25%;
   transition: transform 0.2s;
   .svg-icon {
     height: 16px;
     width: 16px;
-    color: var(--color-primary);
+    color: var(--color-text);
   }
   &:hover {
     transform: scale(1.12);
@@ -423,9 +431,36 @@ button {
 }
 
 .actions {
-  width: 80px;
+  min-width: 76px;
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+
+  .like-btn,
+  .more-btn {
+    color: var(--color-text);
+    opacity: 0.92;
+    border-radius: 8px;
+  }
+
+  .more-btn {
+    background: var(--color-secondary-bg-for-transparent);
+
+    &:hover {
+      background: var(--color-primary-bg-for-transparent);
+      opacity: 1;
+    }
+  }
+
+  .like-btn.liked {
+    opacity: 1;
+
+    .svg-icon {
+      color: #f24957;
+    }
+  }
 }
 
 .track.playing {

@@ -26,11 +26,12 @@
       <div class="playing">
         <div class="container" @click.stop>
           <AppImage
+            class="player-cover"
             :src="currentTrack.al && currentTrack.al.picUrl"
             :size="224"
             fallback="cover"
             :lazy="false"
-            @click.native="goToAlbum"
+            @click.native.stop="onCoverClick"
           />
           <div class="track-info" :title="audioSource">
             <div
@@ -57,7 +58,7 @@
                   ? $t('player.unlike')
                   : $t('player.like')
               "
-              @click.native="likeATrack(player.currentTrack.id)"
+              @click.native="likeCurrentTrack"
             >
               <svg-icon
                 v-show="!player.isCurrentTrackLiked"
@@ -67,6 +68,14 @@
                 v-show="player.isCurrentTrackLiked"
                 icon-class="heart-solid"
               ></svg-icon>
+            </button-icon>
+          </div>
+          <div class="add-playlist-button">
+            <button-icon
+              title="添加到歌单"
+              @click.native="addCurrentTrackToPlaylist"
+            >
+              <svg-icon icon-class="plus" />
             </button-icon>
           </div>
         </div>
@@ -236,7 +245,20 @@ export default {
   methods: {
     ...mapMutations(['toggleLyrics']),
     ...mapActions(['showToast', 'likeATrack']),
+    likeCurrentTrack() {
+      this.$store.dispatch('likeCurrentTrack');
+    },
+    addCurrentTrackToPlaylist() {
+      this.$store.dispatch('openAddTrackToPlaylist', this.player.currentTrack);
+    },
     handleClick(event) {
+      if (
+        event.target &&
+        typeof event.target.closest === 'function' &&
+        event.target.closest('.player-cover')
+      ) {
+        return;
+      }
       if (event.target == this.mouseDownTarget) {
         this.toggleLyrics();
       }
@@ -272,10 +294,7 @@ export default {
     goToList() {
       goToListSource();
     },
-    goToAlbum() {
-      if (this.player.currentTrack.al.id === 0) return;
-      this.$router.push({ path: '/album/' + this.player.currentTrack.al.id });
-    },
+    onCoverClick() {},
     goToArtist(id) {
       this.$router.push({ path: '/artist/' + id });
     },
@@ -390,7 +409,7 @@ export default {
     height: 46px;
     border-radius: 5px;
     box-shadow: 0 6px 8px -2px rgba(0, 0, 0, 0.16);
-    cursor: pointer;
+    cursor: default;
     user-select: none;
   }
   .track-info {
@@ -489,6 +508,9 @@ export default {
 
 .like-button {
   margin-left: 16px;
+}
+.add-playlist-button {
+  margin-left: 4px;
 }
 
 .button-icon.disabled {

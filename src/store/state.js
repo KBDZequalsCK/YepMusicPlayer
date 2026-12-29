@@ -16,6 +16,7 @@ export default {
   title: 'YepMusicPlayer',
   liked: {
     songs: [],
+    qqSongs: [],
     songsWithDetails: [], // 只有前12首
     playlists: [],
     albums: [],
@@ -40,6 +41,10 @@ export default {
     addTrackToPlaylistModal: {
       show: false,
       selectedTrackID: 0,
+    },
+    addQQTrackToPlaylistModal: {
+      show: false,
+      selectedTrackID: '',
     },
     newPlaylistModal: {
       show: false,

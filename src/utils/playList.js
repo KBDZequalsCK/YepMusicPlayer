@@ -49,16 +49,17 @@ export async function getRecommendPlayList(limit, removePrivateRecommand) {
 }
 
 async function replaceRecommendResult(recommend) {
-  for (let r of recommend) {
-    if (specialPlaylist.indexOf(r.id) > -1) {
-      const data = await getPlaylistDetail(r.id, true);
-      const playlist = data.playlist;
+  const targets = recommend.filter(r => specialPlaylist.indexOf(r.id) > -1);
+  await Promise.all(
+    targets.map(async r => {
+      const data = await getPlaylistDetail(r.id);
+      const playlist = data && data.playlist;
       if (playlist) {
         r.name = playlist.name;
         r.picUrl = playlist.coverImgUrl;
       }
-    }
-  }
+    })
+  );
 }
 
 const specialPlaylist = [3136952023, 2829883282, 2829816518, 2829896389];

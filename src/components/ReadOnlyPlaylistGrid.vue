@@ -1,6 +1,8 @@
 <template>
   <section class="readonly-playlist-grid" aria-label="QQ音乐歌单列表">
-    <div v-if="loading" class="grid-status">加载中...</div>
+    <div v-if="loading && playlists.length === 0" class="grid-status">
+      加载中...
+    </div>
     <div v-else-if="playlists.length === 0" class="grid-status">
       {{ emptyText }}
     </div>

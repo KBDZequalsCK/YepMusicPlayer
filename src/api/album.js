@@ -21,8 +21,6 @@ export function getAlbum(id) {
       return data;
     });
   };
-  fetchLatest();
-
   return getAlbumFromCache(id).then(result => {
     return result ?? fetchLatest();
   });
@@ -57,7 +55,7 @@ export function albumDynamicDetail(id) {
   return request({
     url: '/album/detail/dynamic',
     method: 'get',
-    params: { id, timestamp: new Date().getTime() },
+    params: { id },
   });
 }
 

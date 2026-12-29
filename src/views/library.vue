@@ -324,6 +324,7 @@ export default {
       lifecycleActive: true,
       qqPlaylists: [],
       qqLoading: false,
+      lastQQPlaylistsAt: 0,
       qqError: '',
       qqExpired: false,
       qqProfileError: '',
@@ -410,7 +411,7 @@ export default {
     this.lifecycleActive = true;
     this.$parent.$refs.scrollbar.restorePosition();
     if (this.isQQ) {
-      this.scheduleLoad();
+      this.ensureQQData();
       return;
     }
     this.loadData();
@@ -442,13 +443,30 @@ export default {
     },
     resetQQ() {
       this.qqPlaylists = [];
+      this.lastQQPlaylistsAt = 0;
       this.qqLoading = false;
       this.qqError = '';
       this.qqExpired = false;
       this.qqProfileError = '';
     },
+    ensureQQData() {
+      if (
+        this.qqPlaylists.length > 0 &&
+        this.lastQQPlaylistsAt > 0 &&
+        Date.now() - this.lastQQPlaylistsAt < 30000 &&
+        !this.qqError
+      ) {
+        this.show = true;
+        this.qqLoading = false;
+        NProgress.done();
+        return;
+      }
+      this.scheduleLoad();
+    },
     loadQQ(generation) {
-      this.resetQQ();
+      this.qqError = '';
+      this.qqExpired = false;
+      this.qqProfileError = '';
       this.show = true;
       this.qqLoading = true;
       NProgress.done();
@@ -501,6 +519,7 @@ export default {
         return;
       }
       this.qqPlaylists = playlists;
+      this.lastQQPlaylistsAt = Date.now();
       this.qqLoading = false;
       NProgress.done();
     },

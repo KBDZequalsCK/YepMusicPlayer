@@ -16,8 +16,14 @@
       <hr v-show="type !== 'cloudDisk'" />
       <div class="item" @click="play">{{ $t('contextMenu.play') }}</div>
       <div class="item" @click="addToQueue">{{
-        $t('contextMenu.addToQueue')
+        $t('contextMenu.playNext')
       }}</div>
+      <div
+        v-show="type !== 'cloudDisk'"
+        class="item"
+        @click="addToCurrentPlaylist"
+        >{{ $t('contextMenu.addToCurrentQueue') }}</div
+      >
       <div
         v-if="extraContextMenuItem.includes('removeTrackFromQueue')"
         class="item"
@@ -241,24 +247,14 @@ export default {
     addToQueue() {
       this.player.addTrackToPlayNext(this.rightClickedTrack.id);
     },
+    addToCurrentPlaylist() {
+      this.player.addTrackToQueue(this.rightClickedTrack.id);
+    },
     like() {
       this.likeATrack(this.rightClickedTrack.id);
     },
     addTrackToPlaylist() {
-      if (!isAccountLoggedIn()) {
-        this.showToast(locale.t('toast.needToLogin'));
-        return;
-      }
-      this.updateModal({
-        modalName: 'addTrackToPlaylistModal',
-        key: 'show',
-        value: true,
-      });
-      this.updateModal({
-        modalName: 'addTrackToPlaylistModal',
-        key: 'selectedTrackID',
-        value: this.rightClickedTrack.id,
-      });
+      this.$store.dispatch('openAddTrackToPlaylist', this.rightClickedTrack);
     },
     removeTrackFromPlaylist() {
       if (!isAccountLoggedIn()) {
@@ -271,14 +267,21 @@ export default {
           op: 'del',
           pid: this.id,
           tracks: trackID,
-        }).then(data => {
-          this.showToast(
-            data.body.code === 200
-              ? locale.t('toast.removedFromPlaylist')
-              : data.body.message
-          );
-          this.$parent.removeTrack(trackID);
-        });
+        })
+          .then(data => {
+            const code = data && (data.code || (data.body && data.body.code));
+            if (Number(code) === 200) {
+              this.showToast(locale.t('toast.removedFromPlaylist'));
+              this.$parent.removeTrack(trackID);
+            } else {
+              const message =
+                (data && data.body && data.body.message) ||
+                (data && (data.message || data.msg)) ||
+                '删除失败，请稍后重试';
+              this.showToast(message);
+            }
+          })
+          .catch(() => this.showToast('删除失败，请稍后重试'));
       }
     },
     copyLink() {

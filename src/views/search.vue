@@ -284,7 +284,15 @@ export default {
         this.ncmTimer = null;
         if (!this.show) NProgress.start();
       }, 1000);
-      this.show = false;
+      // 已有当前关键词结果时保持显示、后台静默刷新，避免切回页面整页闪白
+      const hasCurrentResults =
+        this.keywords.trim().length > 0 &&
+        (this.tracks.length > 0 ||
+          this.artists.length > 0 ||
+          this.albums.length > 0 ||
+          this.playlists.length > 0 ||
+          this.musicVideos.length > 0);
+      if (!hasCurrentResults) this.show = false;
 
       const requestAll = requests => {
         const keywords = this.keywords;

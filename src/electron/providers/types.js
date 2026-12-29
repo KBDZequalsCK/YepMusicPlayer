@@ -145,6 +145,49 @@ export const ACTION_WHITELIST = Object.freeze({
     phase: 'P1',
     params: { id: { type: PARAM_TYPES.STRING, required: true, minLength: 1 } },
   },
+  'track.like': {
+    phase: 'P1',
+    params: {
+      id: {
+        type: PARAM_TYPES.STRING,
+        required: true,
+        minLength: 1,
+        maxLength: 64,
+        trim: true,
+      },
+      like: { type: PARAM_TYPES.BOOLEAN, required: true },
+    },
+  },
+  'track.likeStatus': {
+    phase: 'P1',
+    params: {
+      ids: {
+        type: PARAM_TYPES.STRING_ARRAY,
+        required: true,
+        minItems: 1,
+        maxItems: 100,
+        itemMinLength: 1,
+      },
+    },
+  },
+  'playlist.writable': { phase: 'P1', params: {} },
+  'playlist.addTrack': {
+    phase: 'P1',
+    params: {
+      playlistId: {
+        type: PARAM_TYPES.STRING_OR_NUMBER,
+        required: true,
+        minLength: 1,
+      },
+      id: {
+        type: PARAM_TYPES.STRING,
+        required: true,
+        minLength: 1,
+        maxLength: 64,
+        trim: true,
+      },
+    },
+  },
   'album.detail': {
     phase: 'P2',
     params: { id: { type: PARAM_TYPES.STRING_OR_NUMBER, required: true } },

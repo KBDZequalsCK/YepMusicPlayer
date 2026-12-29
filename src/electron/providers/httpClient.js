@@ -1,4 +1,6 @@
 import path from 'path';
+import http from 'http';
+import https from 'https';
 import { createRequire } from 'module';
 import { ERROR_CODES } from './types.js';
 import { read as readSession, write as writeSession } from './sessionStore.js';
@@ -14,6 +16,17 @@ const DEFAULT_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36';
 
 let axiosRef = null;
+// Electron 13 主进程为 Node 14（默认 Agent keepAlive=false），共享长连接池避免每请求重握 TCP/TLS
+const sharedHttpsAgent = new https.Agent({
+  keepAlive: true,
+  maxSockets: 32,
+  maxFreeSockets: 16,
+});
+const sharedHttpAgent = new http.Agent({
+  keepAlive: true,
+  maxSockets: 32,
+  maxFreeSockets: 16,
+});
 /** 惰性加载 axios：纯 Node 冒烟测试只 import 本模块时不加载它 */
 function loadAxios() {
   if (axiosRef) return axiosRef;
@@ -153,8 +166,11 @@ export function createHttpClient(providerId, options = {}) {
     if (!autoPersist) return;
     try {
       const prev = readSession(providerId);
+      const cookies = jar.all();
+      if (JSON.stringify(prev.cookies || []) === JSON.stringify(cookies))
+        return;
       writeSession(providerId, {
-        cookies: jar.all(),
+        cookies,
         tokens: prev.tokens,
         state: prev.state,
       });
@@ -180,6 +196,8 @@ export function createHttpClient(providerId, options = {}) {
     if (instance) return instance;
     instance = loadAxios().create({
       timeout: options.timeout || DEFAULT_TIMEOUT,
+      httpAgent: options.httpAgent || sharedHttpAgent,
+      httpsAgent: options.httpsAgent || sharedHttpsAgent,
       headers: {
         'User-Agent': options.userAgent || DEFAULT_UA,
         ...(options.referer ? { Referer: options.referer } : {}),

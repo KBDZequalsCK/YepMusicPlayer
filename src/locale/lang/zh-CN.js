@@ -241,6 +241,8 @@ export default {
   contextMenu: {
     play: '播放',
     addToQueue: '添加到队列',
+    playNext: '下一首播放',
+    addToCurrentQueue: '加入当前播放列表',
     saveToMyLikedSongs: '添加到我喜欢的音乐',
     removeFromMyLikedSongs: '从喜欢的音乐中删除',
     saveToLibrary: '保存到音乐库',

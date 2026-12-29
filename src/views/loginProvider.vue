@@ -4,7 +4,8 @@
       <div class="section-1">
         <img
           v-if="source === 'qq'"
-          src="/img/logos/qq-music.png"
+          class="provider-logo"
+          src="/img/logos/qq-music.svg"
           alt="QQ音乐"
         />
       </div>
@@ -262,10 +263,15 @@ export default {
   display: flex;
   align-items: center;
 
-  img {
-    height: 64px;
+  .provider-logo {
+    display: block;
+    width: 72px;
+    height: 72px;
     margin: 20px;
+    border-radius: 18px;
+    object-fit: cover;
     user-select: none;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
   }
 }
 

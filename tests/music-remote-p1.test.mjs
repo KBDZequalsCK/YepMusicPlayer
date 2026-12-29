@@ -109,6 +109,11 @@ test('能力列出 QQ 播放与歌词，disabled QQ 不移除 netease', async ()
   assert.equal(api.supportsAction('qq', 'auth.session.logout'), false);
   assert.equal(api.supportsAction('qq', 'track.playUrl'), true);
   assert.equal(api.supportsAction('qq', 'track.lyric'), true);
+  assert.equal(api.supportsAction('qq', 'track.like'), true);
+  assert.equal(api.supportsAction('qq', 'track.likeStatus'), true);
+  assert.equal(api.supportsAction('qq', 'playlist.writable'), true);
+  assert.equal(api.supportsAction('qq', 'playlist.addTrack'), true);
+  assert.equal(api.supportsAction('netease', 'track.like'), false);
   assert.equal(api.supportsAction('netease', 'track.playUrl'), false);
   assert.deepEqual(
     Array.from(api.getEnabledSources({ enabledSources: ['netease'] })),

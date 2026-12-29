@@ -4,7 +4,11 @@ import cloneDeep from 'lodash/cloneDeep';
 export default {
   updateLikedXXX(state, { name, data }) {
     state.liked[name] = data;
-    if (name === 'songs') {
+    if (
+      (name === 'songs' || name === 'qqSongs') &&
+      state.player &&
+      typeof state.player.sendSelfToIpcMain === 'function'
+    ) {
       state.player.sendSelfToIpcMain();
     }
   },

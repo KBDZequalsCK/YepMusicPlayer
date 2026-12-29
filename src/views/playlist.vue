@@ -509,6 +509,8 @@ export default {
       qqPlaylist: emptyQQPlaylist(),
       qqTracks: [],
       qqLoading: false,
+      lastQQLoadedAt: 0,
+      lastRouteKey: '',
       qqError: '',
       qqExpired: false,
     };
@@ -602,7 +604,7 @@ export default {
       return;
     }
     if (this.isQQ) {
-      this.scheduleLoad();
+      this.ensureQQData();
       return;
     }
     if (this.ncmNeedsReload) {
@@ -625,7 +627,13 @@ export default {
     playQQTrack(track) {
       this.$store.state.player.playQQTrack(track, this.qqTracks, this.routeId);
     },
+    currentRouteKey() {
+      return `${this.activeSource}|${this.$route.name || ''}|${
+        this.$route.params.id || ''
+      }|${this.$route.query.source || ''}`;
+    },
     loadNcmRoute() {
+      this.lastRouteKey = this.currentRouteKey();
       if (this.$route.name === 'likedSongs') {
         this.loadData(this.data.likedSongPlaylistID);
       } else {
@@ -633,9 +641,23 @@ export default {
       }
     },
     handleSourceChange() {
+      if (
+        this.$route.name !== 'playlist' &&
+        this.$route.name !== 'likedSongs'
+      ) {
+        // keepAlive 离场期间 $route 全局变化仍会触发 watcher：保留缓存并作废在途回调，不后台加载
+        this.generation += 1;
+        return;
+      }
+      if (!this.lifecycleActive) return;
+      const nextKey = this.currentRouteKey();
+      if (nextKey === this.lastRouteKey) {
+        // 同 key 冗余 watcher：不得递增 generation 作废刚排入 nextTick 的加载，也不清空缓存
+        return;
+      }
       this.generation += 1;
       this.resetQQ();
-      if (!this.lifecycleActive) return;
+      this.lastRouteKey = nextKey;
       if (this.sourceMismatch) {
         this.show = true;
         NProgress.done();
@@ -666,6 +688,7 @@ export default {
       );
     },
     scheduleLoad() {
+      this.lastRouteKey = this.currentRouteKey();
       const generation = ++this.generation;
       this.$nextTick(() => {
         if (!this.isCurrentQQ(generation)) return;
@@ -676,11 +699,39 @@ export default {
       this.qqPlaylist = emptyQQPlaylist();
       this.qqTracks = [];
       this.qqLoading = false;
+      this.lastQQLoadedAt = 0;
       this.qqError = '';
       this.qqExpired = false;
     },
+    ensureQQData() {
+      const sameLoaded =
+        this.qqPlaylist &&
+        String(this.qqPlaylist.id) === String(this.routeId) &&
+        Array.isArray(this.qqTracks) &&
+        this.qqTracks.length > 0 &&
+        this.lastQQLoadedAt > 0 &&
+        Date.now() - this.lastQQLoadedAt < 30000 &&
+        !this.qqError;
+      if (sameLoaded) {
+        this.show = true;
+        this.qqLoading = false;
+        NProgress.done();
+        return;
+      }
+      this.scheduleLoad();
+    },
     loadQQ(generation) {
-      this.resetQQ();
+      const keepCurrentTracks =
+        this.qqPlaylist &&
+        String(this.qqPlaylist.id) === String(this.routeId) &&
+        Array.isArray(this.qqTracks) &&
+        this.qqTracks.length > 0;
+      if (keepCurrentTracks) {
+        this.qqError = '';
+        this.qqExpired = false;
+      } else {
+        this.resetQQ();
+      }
       this.show = true;
       this.qqLoading = true;
       NProgress.done();
@@ -751,6 +802,7 @@ export default {
         ? orderedIds.map(id => byId.get(id))
         : allTracks;
       this.qqLoading = false;
+      this.lastQQLoadedAt = Date.now();
       NProgress.done();
     },
     showQQError(code, generation) {
@@ -811,7 +863,7 @@ export default {
       const source = this.activeSource;
       this.id = id;
       const isCurrent = () => this.isCurrentNcm(generation, id, source);
-      getPlaylistDetail(id, true)
+      getPlaylistDetail(id)
         .then(data => {
           if (!isCurrent()) return;
           this.playlist = data.playlist;

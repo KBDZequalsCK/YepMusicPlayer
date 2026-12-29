@@ -15,6 +15,10 @@ const ACTIONS = Object.freeze([
   'track.detail',
   'track.playUrl',
   'track.lyric',
+  'track.like',
+  'track.likeStatus',
+  'playlist.writable',
+  'playlist.addTrack',
 ]);
 
 function unsupported(message) {
@@ -57,6 +61,14 @@ export function createQQAdapter(options = {}) {
           return api.trackPlayUrl(params.id, params.mediaMid);
         case 'track.lyric':
           return api.trackLyric(params.id);
+        case 'track.like':
+          return api.trackLike(params.id, params.like);
+        case 'track.likeStatus':
+          return api.trackLikeStatus(params.ids);
+        case 'playlist.writable':
+          return api.playlistWritable();
+        case 'playlist.addTrack':
+          return api.playlistAddTrack(params.playlistId, params.id);
         default:
           return unsupported('QQ 该能力尚待真实账号验证');
       }

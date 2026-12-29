@@ -675,9 +675,13 @@ ProviderSession =
 5. 禁止记录上游响应体、Set-Cookie、完整 URL/query、qrContent、成功换票 URL；日志只保留 source/action/error.code 与脱敏摘要，IPC message 使用 registry 固定文案。
 6. QQ adapter 仅访问 endpoints.js 中固定 HTTPS 白名单域名，不关闭 TLS 校验，不把 renderer URL 当请求目标，不向未验证重定向域发送 cookie。
 
-### G.7 只读 action 与 NCM-shape
+### G.7 action 与 NCM-shape
 
-QQ actions 冻结为：`auth.qr.create/poll`、`auth.session.status/logout`、`user.profile`、`playlist.list/detail`、`search.tracks`、`track.detail`。**不包含 `track.playUrl`**；调用它只能得到 `UNSUPPORTED`，P1 不出现音质参数、播放开关、播放缓存或 NO_PLAY_URL UI。
+> 2026-12-29 需求修订（覆盖原 P1 只读冻结）：QQ 已开放 `track.playUrl`（见 §G.7 下方说明与 `AGENTS.md` 播放器契约）并新增收藏/喜欢 action；本节下方原 `track.playUrl` 禁用表述随之作废，其余 Track/Playlist 模型字段与“`id` 为 songmid 字符串、不写网易云队列”边界不变。
+
+当前 QQ actions 包含：`auth.qr.create/poll`、`auth.session.status/logout`、`user.profile`、`playlist.recommend`、`playlist.list`、`playlist.detail`、`search.tracks`、`track.detail`、`track.playUrl`、`track.lyric`，以及 2026-12-29 新增的收藏/喜欢写读 action：`track.like`（`{id:string, like:boolean}`，操作「我喜欢」`dirId=201`）、`track.likeStatus`（`{ids:string[]}`，`IsSongFanByMid` 批量查询，最多 100 个）、`playlist.writable`（无参数，分页返回自建可写歌单并排除 `dirId=201`，每项 `{id, dirId, name, coverImgUrl, trackCount}`）、`playlist.addTrack`（`{playlistId:string|number, id:string}`，主进程按当前用户 `GetPlaylistByUin` 自建列表解析数字 `dirId` 并校验归属，非自有歌单拒绝写入）。QQ `ERROR_CODES` 保持 10 个不变。
+
+上述喜欢/歌单写操作使用网页签名通道：`musics.fcg?sign=`（`zzcSign` 作用于最终发送的 JSON 字符串 body）+ 网页 CSRF comm（`g_tk` 与 `g_tk_new_20200303` 均按**实际发往 `u.y.qq.com` 域的 Cookie 子集**计算，优先级分别为 `skey→qqmusic_key→qm_keyst` 与 `qqmusic_key→p_skey→skey→qm_keyst`；comm 不混入 `authst`/`tmeLoginType`），POST body 为参与签名的同一字符串，模块 `music.musicasset.PlaylistDetailWrite` 的 `AddSonglist`/`DelSonglist`（`v_songInfo:[{songId:number, songType:0}]`）。必须同时检查 HTTP 状态、外层 `code`/`block.code` 与 `data.retCode`（`0` 成功，`80092`/`200105` 重复码幂等成功，`1000/104400/104401` → `SESSION_EXPIRED`，`2001` 与 HTTP 429 → `RATE_LIMITED`）。数字 `songId` 由主进程用 `get_song_detail_yqq` 单曲参数 `{song_mid, song_type:0}` 解析（实测批量 `songinfo` 参数上游返回 404），不信任渲染层传入数字 songid 或 `dirId`。
 
 ```jsonc
 // User：公开资料，可缓存于 providerUsers；不携带任何秘密。
@@ -725,14 +729,14 @@ QQ actions 冻结为：`auth.qr.create/poll`、`auth.session.status/logout`、`u
 - `App.vue` 启动 fetch、library 的 NCM dispatch 仅 netease 执行；QQ 不调用 `fetchLikedSongs/fetchLikedPlaylist/fetchCloudDisk` 等。loginProvider 加入隐藏播放器路由。
 - 扫码成功统一进入 `/library`，由 activeSource 分支渲染 QQ library；不得把 QQ 公开资料写入 `data.user` 来绕过 NCM guard。
 
-### G.9 只读 UI 与异步边界
+### G.9 歌曲列表 UI 与异步边界（2026-12-29 修订）
 
-- QQ 使用 `ReadOnlyTrackList` / `ReadOnlyPlaylistGrid`，不得直接复用带双击、右键、播放、加队列、收藏、复制网易云链接的 TrackList/Cover 作为 QQ 内容页。
-- 两个 ReadOnly 组件只渲染 AppImage、文本和允许的歌单详情导航；不注册播放/右键/收藏/编辑/删除事件，歌手与专辑在 P1 为纯文本，不进入 P2 detail 页。
-- QQ AppImage 显式 `source='qq'`、`size=0`；未实测前不得给 QQ 图片追加网易云 param 或臆造尺寸参数。
-- `search.vue` QQ 只调 search.tracks，不发 NCM 多类型搜索/getTrackDetail；`library.vue` QQ 只调 profile/playlist.list；`playlist.vue` QQ 只调 playlist.detail/track.detail。原 netease 分支保留。
-- 关键词、activeSource、路由 id 变化均增加页面 generation，忽略旧响应；空/加载/错误/失效有明确状态，不白屏、不静默回空。
-- QQ 只读页面任何位置都不得出现播放全部、hover 播放、双击播放、右键播放/加队列、收藏或编辑入口。
+- QQ 歌曲列表沿用 `ReadOnlyTrackList` 组件名（文件名不变），自 2026-12-29 起**在组件内部**提供行内喜欢红心、“更多”按钮与右键菜单（播放、下一首播放、加入当前播放列表、喜欢/取消喜欢、添加到歌单），各页面模板继续只绑定 `@play`；QQ 歌单网格 `ReadOnlyPlaylistGrid` 保持只读导航。QQ 歌曲列表仍不直接复用网易云 `TrackList`/`Cover`（避免 `music.163.com` 链接与 `$parent` 网易云逻辑耦合）。歌手与专辑在列表内为纯文本。
+- QQ 曲目的喜欢与收藏到歌单只走 QQ provider 的 `track.like`/`playlist.addTrack`（`invokeProvider('qq', ...)`），绝不调用网易云 `/like`、`/playlist/tracks` 或把 QQ songmid 写入 `liked.songs`；QQ 喜欢集合存于 `state.liked.qqSongs`（songmid 字符串数组，不落 localStorage）。QQ 收藏歌单弹窗为独立的全局 `ModalAddTrackToQQPlaylist`（挂于 `App.vue`），未登录/过期在弹窗内展示 `/login/qq` 扫码引导。
+- 本地队列由 `Player.js` 统一按来源分流：`addTrackToQueue` 追加当前队列末尾、`addTrackToPlayNext` 下一首播放；QQ 操作 `_qqQueue`（插入当前下标后一位）并同步 `_list` 镜像，网易云操作 `_list`/`_playNextList`；**严禁把网易云曲目放进 QQ 队列或把 QQ 曲目放进网易云 `_list`**，来源冲突时拒绝并 toast。网易云与 QQ 播放器栏、歌词页红心/加歌单以及系统 `like` IPC 均按当前曲来源分流。
+- QQ AppImage 显式 `source='qq'`、`size=0`（包括 QQ 歌单选择弹窗封面）；不得给 QQ 图片追加网易云 `param` 或臆造尺寸参数。
+- 页面级数据请求隔离不变：`search.vue` QQ 只调 `search.tracks` 等 QQ provider action，不发 NCM 多类型搜索/getTrackDetail；`library.vue` QQ 只调 QQ `profile`/`playlist.list`；`playlist.vue` QQ 只调 QQ `playlist.detail`/`track.detail`。原 netease 分支保留。
+- 关键词、activeSource、路由 id 变化均增加页面 generation，忽略旧响应；空/加载/错误/失效有明确状态，不白屏、不静默回空。QQ 弹窗加载也使用 generation 忽略迟到响应。
 
 ### G.10 外部 spike 待验边界（不冻结为事实）
 
@@ -768,7 +772,7 @@ QQ actions 冻结为：`auth.qr.create/poll`、`auth.session.status/logout`、`u
 1. action 白名单、attemptId、三态、active IPC、参数 min/minLength/integer 测试通过；网易云 health 对象仍 known:false。
 2. pre-success Set-Cookie 不落盘；临时文件+rename、0700/0600、重复 clear、success 落盘顺序、redact 样例均有测试。
 3. 同 source/取消/不可用预检不清队列；正常切换立即空队列/FM，慢 Promise 因 epoch 不得恢复播放；存储失败文案如实。
-4. QQ library/search/playlist 的 NCM API 请求为 0；QQ 无播放/右键/收藏/编辑入口；P0 老配置只迁移一次。
+4. QQ library/search/playlist 的页面级 NCM API 请求为 0；QQ 歌曲喜欢/收藏/队列操作不调用任何网易云接口；QQ 歌曲列表具备双击播放、行内喜欢与右键菜单（2026-12-29 修订，替代原“QQ 无播放/右键/收藏入口”条款）；P0 老配置只迁移一次。
 5. Node 16.20.2 + Yarn 1.22.22 lint/build 通过；web 模式无 IPC 时安全降级。完整 P0 未验项继续单列。
 
 **真机验收（未做即标未验）**
@@ -776,3 +780,9 @@ QQ actions 冻结为：`auth.qr.create/poll`、`auth.session.status/logout`、`u
 - 不用 mock 结果替代真实 QQ 结论，不把 P1 评审或构建通过写成 P0 发布门禁 100% 通过。
 
 **冻结范围**：§G.1~§G.11 的内部 IPC/action/模型/状态机/文件边界。变更必须更新本节版本与修订记录、同步 03/04 和全部受影响开发，禁止口头约定。外部 endpoint、码值、长期 cookie 名只能以 spike 证据补录；若证据要求改变内部契约，必须重新评审后再改。
+
+### G.12 2026-12-29 增量技术补录（免费听权益、喜欢一致性与读缓存）
+
+1. **QQ 看广告免费听权益继承**：无需新增 provider action。`track.playUrl` 登录分支已使用持久会话请求 `vkey.GetVkeyServer` `CgiGetVkey`（真实 `uin`、`qm_keyst`/`qqmusic_key` Cookie），QQ 官方按账号当前有效免费听权益签发 `purl`；权益来自手机官方 App 观看广告，本端只消费已签发音源。凭据仍在主进程持有，不落渲染层。
+2. **喜欢状态一致性（write fencing）**：`store/actions.js` 用按 Vuex `state` 隔离的 `WeakMap`（`likeWriteFences`）维护单调递增 `seq` 与每曲目 `qq`/`ncm` 最后写序号。`likeQQTrack`/`likeATrack` 发起时记录写序号并在响应到达时确认仍是该曲目最新写；`checkQQLikedTracks`/`fetchLikedSongs` 记录查询发起时 `startSeq`，合并结果时写序号 `>= startSeq` 的曲目保留本地当前状态。成员集合未变化时不 commit 新数组引用。`/likelist` 因决定红心即时状态保留 `timestamp` 绕过 NCM apicache，其余普通读接口默认走 NCM 2 分钟 apicache。
+3. **分页与连接层加速**：QQ `playlistDetail` 首页后按 `song_num=100` 并发 4 路 worker 拉剩余页并按 offset 下标保序；`httpClient.js` 共享 `keepAlive:true` 的 `http.Agent`/`https.Agent`（兼容 Electron 13 主进程 Node 14 默认不 keep-alive），cookie jar 与磁盘一致时跳过 `writeSession` 原子写盘。

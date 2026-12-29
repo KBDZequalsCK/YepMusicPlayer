@@ -13,7 +13,6 @@ export function mvDetail(mvid) {
     method: 'get',
     params: {
       mvid,
-      timestamp: new Date().getTime(),
     },
   });
 }

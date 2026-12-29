@@ -76,34 +76,52 @@ export default {
     },
     createPlaylist() {
       let params = { name: this.title };
-      if (this.private) params.type = 10;
-      createPlaylist(params).then(data => {
-        if (data.code === 200) {
-          if (this.modals.newPlaylistModal.afterCreateAddTrackID !== 0) {
-            addOrRemoveTrackFromPlaylist({
-              op: 'add',
-              pid: data.id,
-              tracks: this.modals.newPlaylistModal.afterCreateAddTrackID,
-            }).then(data => {
-              if (data.body.code === 200) {
-                this.showToast(locale.t('toast.savedToPlaylist'));
-              } else {
-                this.showToast(data.body.message);
-              }
-              this.resetAfterCreateAddTrackID();
-            });
+      if (this.privatePlaylist) params.type = 10;
+      return createPlaylist(params)
+        .then(data => {
+          const code = data && (data.code || (data.body && data.body.code));
+          if (Number(code) !== 200 || !data || !data.id) {
+            this.showToast(
+              (data && (data.message || data.msg)) || '创建歌单失败，请稍后重试'
+            );
+            return false;
           }
+          const trackID = this.modals.newPlaylistModal.afterCreateAddTrackID;
+          const afterAdded =
+            trackID && trackID !== 0
+              ? addOrRemoveTrackFromPlaylist({
+                  op: 'add',
+                  pid: data.id,
+                  tracks: trackID,
+                })
+                  .then(res => {
+                    const addCode =
+                      res && (res.code || (res.body && res.body.code));
+                    this.showToast(
+                      Number(addCode) === 200
+                        ? locale.t('toast.savedToPlaylist')
+                        : '歌单已创建，但添加歌曲失败'
+                    );
+                  })
+                  .catch(() => {
+                    this.showToast('歌单已创建，但添加歌曲失败');
+                  })
+              : Promise.resolve();
           this.close();
           this.showToast('成功创建歌单');
           this.updateData({ key: 'libraryPlaylistFilter', value: 'mine' });
-          this.fetchLikedPlaylist();
-        }
-      });
+          this.fetchLikedPlaylist(true);
+          return Promise.resolve(afterAdded).then(() => true);
+        })
+        .catch(() => {
+          this.showToast('创建歌单失败，请稍后重试');
+          return false;
+        });
     },
     resetAfterCreateAddTrackID() {
       this.updateModal({
         modalName: 'newPlaylistModal',
-        key: 'AfterCreateAddTrackID',
+        key: 'afterCreateAddTrackID',
         value: 0,
       });
     },

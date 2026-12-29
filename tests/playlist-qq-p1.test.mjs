@@ -416,7 +416,7 @@ test('created/activated/route/source watcher 合并仅一次 detail，NCM 请求
   assert.equal(h.page.show, true);
 });
 
-test('watcher-first/activated-first 与同 id 往返均只重拉一次', async () => {
+test('watcher-first/activated-first：换 id 重拉、同 id 新鲜数据返回秒开不重拉', async () => {
   const h = await setup({ responder: successResponder });
   h.component.created.call(h.page);
   h.component.activated.call(h.page);
@@ -439,7 +439,14 @@ test('watcher-first/activated-first 与同 id 往返均只重拉一次', async (
   h.component.deactivated.call(h.page);
   h.component.activated.call(h.page);
   await flush();
-  assert.equal(h.calls.provider.length, 4);
+  assert.equal(
+    h.calls.provider.length,
+    3,
+    '同歌单 30s 内返回应复用已显示曲目、不重复发 detail'
+  );
+  h.page.scheduleLoad();
+  await flush();
+  assert.equal(h.calls.provider.length, 4, '显式强制刷新仍应重拉');
   assert.equal(h.calls.ncmDetail.length, 0);
 });
 

@@ -81,6 +81,9 @@ const routes = [
     path: '/playlist/:id',
     name: 'playlist',
     component: () => import('@/views/playlist.vue'),
+    meta: {
+      keepAlive: true,
+    },
   },
   {
     path: '/album/:id',

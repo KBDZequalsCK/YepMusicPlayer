@@ -206,8 +206,16 @@ async function main() {
   );
   check('ERROR_CODES 恰好 10 个', Object.keys(ERROR_CODES).length === 10);
   check(
-    'action 白名单无 track.playUrl',
-    !Object.prototype.hasOwnProperty.call(ACTION_WHITELIST, 'track.playUrl')
+    'action 白名单含 track.playUrl 与 QQ 收藏/喜欢 action',
+    [
+      'track.playUrl',
+      'track.like',
+      'track.likeStatus',
+      'playlist.writable',
+      'playlist.addTrack',
+    ].every(action =>
+      Object.prototype.hasOwnProperty.call(ACTION_WHITELIST, action)
+    )
   );
   check('active 缺省为 netease', providerRegistry.active() === 'netease');
   values['providers.active'] = 'qq';

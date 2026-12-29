@@ -28,7 +28,6 @@ export function dailyRecommendPlaylist(params) {
     method: 'get',
     params: {
       params,
-      timestamp: Date.now(),
     },
   });
 }

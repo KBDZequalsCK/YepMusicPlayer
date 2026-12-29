@@ -12,7 +12,6 @@ export function userDetail(uid) {
     method: 'get',
     params: {
       uid,
-      timestamp: new Date().getTime(),
     },
   });
 }
@@ -25,9 +24,7 @@ export function userAccount() {
   return request({
     url: '/user/account',
     method: 'get',
-    params: {
-      timestamp: new Date().getTime(),
-    },
+    params: {},
   });
 }
 
@@ -79,6 +76,7 @@ export function userLikedSongsIDs(uid) {
     method: 'get',
     params: {
       uid,
+      // /likelist 决定全局红心状态，必须绕过 NCM 2 分钟缓存防止喜欢回滚
       timestamp: new Date().getTime(),
     },
   });
@@ -116,7 +114,6 @@ export function likedAlbums(params) {
     method: 'get',
     params: {
       limit: params.limit,
-      timestamp: new Date().getTime(),
     },
   });
 }
@@ -131,7 +128,6 @@ export function likedArtists(params) {
     method: 'get',
     params: {
       limit: params.limit,
-      timestamp: new Date().getTime(),
     },
   });
 }
@@ -146,7 +142,6 @@ export function likedMVs(params) {
     method: 'get',
     params: {
       limit: params.limit,
-      timestamp: new Date().getTime(),
     },
   });
 }
@@ -183,7 +178,6 @@ export function uploadSong(file) {
  * @param {number=} params.offset
  */
 export function cloudDisk(params = {}) {
-  params.timestamp = new Date().getTime();
   return request({
     url: '/user/cloud',
     method: 'get',

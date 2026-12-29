@@ -121,7 +121,11 @@ export default {
   beforeRouteUpdate(to, from, next) {
     if (this.isQQ) {
       this.activeCategory = to.query.category || '推荐歌单';
-      this.loadQQData();
+      const targetItems =
+        this.activeCategory === '我的歌单'
+          ? this.qqPlaylists
+          : this.qqRecommendations;
+      if (targetItems.length === 0 && !this.qqLoading) this.loadQQData();
       next();
       return;
     }
@@ -148,6 +152,7 @@ export default {
       qqPlaylists: [],
       qqMyNeedLogin: false,
       qqLoading: false,
+      lastQQLoadedAt: 0,
       qqError: '',
     };
   },
@@ -173,7 +178,12 @@ export default {
     },
   },
   activated() {
-    this.loadData();
+    if (this.isQQ) {
+      this.activeCategory = this.$route.query.category || '推荐歌单';
+      this.ensureQQData();
+    } else {
+      this.loadData();
+    }
     this.$parent.$refs.scrollbar.restorePosition();
   },
   methods: {
@@ -200,25 +210,59 @@ export default {
       this.showCatOptions = false;
       this.$router.push({ name: 'explore', query: { category: Category } });
     },
+    ensureQQData() {
+      const fresh =
+        this.lastQQLoadedAt > 0 &&
+        Date.now() - this.lastQQLoadedAt < 30000 &&
+        (this.qqRecommendations.length > 0 || this.qqPlaylists.length > 0);
+      if (fresh && !this.qqError) {
+        this.show = true;
+        NProgress.done();
+        return;
+      }
+      this.loadQQData();
+    },
     async loadQQData() {
       this.qqLoading = true;
       this.qqError = '';
+      const fallback = { ok: false };
+      const recommendTask = invokeProvider('qq', 'playlist.recommend', {
+        limit: 20,
+      })
+        .then(recommendations => {
+          this.qqRecommendations =
+            recommendations && recommendations.ok
+              ? recommendations.data || []
+              : [];
+          this.show = true;
+          return recommendations || fallback;
+        })
+        .catch(() => fallback);
+      const listTask = invokeProvider('qq', 'playlist.list', { limit: 100 })
+        .then(playlists => {
+          this.qqPlaylists =
+            playlists && playlists.ok ? playlists.data || [] : [];
+          this.qqMyNeedLogin = Boolean(
+            playlists &&
+              playlists.error &&
+              playlists.error.code === 'NOT_LOGGED_IN'
+          );
+          this.show = true;
+          return playlists || fallback;
+        })
+        .catch(() => fallback);
       const [recommendations, playlists] = await Promise.all([
-        invokeProvider('qq', 'playlist.recommend', { limit: 20 }),
-        invokeProvider('qq', 'playlist.list', { limit: 100 }),
+        recommendTask,
+        listTask,
       ]);
-      this.qqRecommendations = recommendations?.ok
-        ? recommendations.data || []
-        : [];
-      this.qqPlaylists = playlists?.ok ? playlists.data || [] : [];
-      this.qqMyNeedLogin = playlists?.error?.code === 'NOT_LOGGED_IN';
-      if (!recommendations?.ok && !playlists?.ok) {
+      if (!recommendations.ok && !playlists.ok) {
         this.qqError =
-          recommendations?.error?.message ||
-          playlists?.error?.message ||
+          (recommendations.error && recommendations.error.message) ||
+          (playlists.error && playlists.error.message) ||
           'QQ 音乐内容暂不可用';
       }
       this.qqLoading = false;
+      this.lastQQLoadedAt = Date.now();
       this.show = true;
       NProgress.done();
     },

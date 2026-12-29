@@ -125,6 +125,26 @@ export default class {
       enumerable: false,
     });
 
+    Object.defineProperty(this, '_qqLikeSyncingId', {
+      value: null,
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
+    Object.defineProperty(this, '_ncmLikedSyncing', {
+      value: false,
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
+
+    Object.defineProperty(this, '_initializing', {
+      value: false,
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
+
     // init
     this._init();
 
@@ -239,10 +259,50 @@ export default class {
     this.seek(value);
   }
   get isCurrentTrackLiked() {
-    return store.state.liked.songs.includes(this.currentTrack.id);
+    const liked = store.state.liked || {};
+    if (this.currentTrack?.source === 'qq') {
+      return (liked.qqSongs || []).includes(this.currentTrack.id);
+    }
+    return (liked.songs || []).includes(this.currentTrack.id);
+  }
+
+  _syncCurrentTrackLikeStatus() {
+    if (this._initializing) return;
+    const track = this.currentTrack;
+    if (
+      !track ||
+      track.id === undefined ||
+      track.id === null ||
+      track.id === '' ||
+      track.id === 0 ||
+      typeof store.dispatch !== 'function'
+    ) {
+      return;
+    }
+    if (track.source === 'qq') {
+      const id = String(track.id);
+      if (this._qqLikeSyncingId === id) return;
+      this._qqLikeSyncingId = id;
+      Promise.resolve(store.dispatch('checkQQLikedTracks', [id]))
+        .catch(() => {})
+        .finally(() => {
+          if (this._qqLikeSyncingId === id) this._qqLikeSyncingId = null;
+        });
+      return;
+    }
+    const likedSongs = (store.state.liked && store.state.liked.songs) || [];
+    if (!likedSongs.length && !this._ncmLikedSyncing) {
+      this._ncmLikedSyncing = true;
+      Promise.resolve(store.dispatch('fetchLikedSongs'))
+        .catch(() => {})
+        .finally(() => {
+          this._ncmLikedSyncing = false;
+        });
+    }
   }
 
   _init() {
+    this._initializing = true;
     this._loadSelfFromLocalStorage();
     if (this._currentTrack?.source === 'qq' && !this._qqQueue.length) {
       this._qqQueue = [this._currentTrack];
@@ -294,6 +354,9 @@ export default class {
         return this._personalFMTrack;
       });
     }
+    // 延迟到微任务执行，避开 store/index.js 尚未完成 export default 的 TDZ 阶段
+    this._initializing = false;
+    Promise.resolve().then(() => this._syncCurrentTrackLikeStatus());
   }
   _setPlaying(isPlaying, publishTouchBar = true) {
     this._playing = isPlaying;
@@ -508,7 +571,7 @@ export default class {
       if (this._currentTrack.name) {
         setTitle(this._currentTrack);
       }
-      setTrayLikeState(store.state.liked.songs.includes(this.currentTrack.id));
+      setTrayLikeState(this.isCurrentTrackLiked);
     }
     this.setOutputDevice();
     return true;
@@ -668,6 +731,7 @@ export default class {
     this._isPersonalFM = false;
     this._playlistSource = { type: 'qq', id: playlistId || 0 };
     this._currentTrack = track;
+    this._syncCurrentTrackLikeStatus();
     this._enabled = true;
     // 用户显式双击指定曲目时若无可用音源，停留在该曲给一次明确提示，不连环跳过整个列表
     return this._replaceCurrentTrackAudio(
@@ -688,6 +752,7 @@ export default class {
     this._qqCurrent = index;
     this._current = index;
     this._currentTrack = this._qqQueue[index];
+    this._syncCurrentTrackLikeStatus();
     return this._replaceCurrentTrackAudio(
       this._currentTrack,
       autoplay,
@@ -715,6 +780,7 @@ export default class {
       if (epoch !== this._playbackEpoch) return false;
       const track = data.songs[0];
       this._currentTrack = track;
+      this._syncCurrentTrackLikeStatus();
       this._updateMediaSessionMetaData(track);
       return this._replaceCurrentTrackAudio(
         track,
@@ -733,6 +799,7 @@ export default class {
     isCacheNextTrack,
     ifUnplayableThen = UNPLAYABLE_CONDITION.PLAY_NEXT_TRACK
   ) {
+    this._syncCurrentTrackLikeStatus();
     const epoch = this._playbackEpoch;
     return this._getAudioSource(track).then(source => {
       if (epoch !== this._playbackEpoch) return false;
@@ -750,7 +817,7 @@ export default class {
         let toastText = `无法播放 ${track.name}`;
         if (track.source === 'qq') {
           if (track.pay && track.pay.playRequired) {
-            toastText = `《${track.name}》是 QQ 会员/付费曲目，请扫码登录 QQ 会员账号后播放`;
+            toastText = `《${track.name}》是 QQ 会员/付费曲目，可扫码登录 QQ 会员播放，或在手机 QQ 音乐看广告领取“免费听”权益后播放`;
           } else if (this._lastQQPlayError === 'NO_PLAY_URL') {
             toastText = `《${track.name}》暂无免费音源，可尝试登录 QQ 音乐后重试`;
           } else {
@@ -997,7 +1064,7 @@ export default class {
   }
 
   appendTrack(trackID) {
-    this.list.append(trackID);
+    return this.addTrackToQueue(trackID);
   }
   playNextTrack() {
     if (this.isQQQueue) {
@@ -1008,6 +1075,11 @@ export default class {
         return this._playQQQueueIndex(this._qqCurrent);
       if (this.repeatMode === 'on' && this._qqQueue.length) {
         nextIndex = (nextIndex + this._qqQueue.length) % this._qqQueue.length;
+      }
+      if (nextIndex < 0 || nextIndex >= this._qqQueue.length) {
+        this._howler?.stop();
+        this._setPlaying(false);
+        return false;
       }
       return this._playQQQueueIndex(nextIndex);
     }
@@ -1384,11 +1456,121 @@ export default class {
       });
     });
   }
-  addTrackToPlayNext(trackID, playNow = false) {
-    this._playNextList.push(trackID);
+  _hasActiveNeteaseQueue() {
+    return (
+      !this.isQQQueue &&
+      Array.isArray(this._list) &&
+      this._list.length > 0 &&
+      Boolean(this._enabled)
+    );
+  }
+
+  _insertQQTrackAfterCurrent(track) {
+    const insertAt = Math.min(this._qqCurrent + 1, this._qqQueue.length);
+    this._qqQueue = [
+      ...this._qqQueue.slice(0, insertAt),
+      track,
+      ...this._qqQueue.slice(insertAt),
+    ];
+    this._list = this._qqQueue.map(item => item.id);
+    this._current = this._qqCurrent;
+    return insertAt;
+  }
+
+  addTrackToPlayNext(trackOrId, playNow = false) {
+    const isQQObject = Boolean(
+      trackOrId && typeof trackOrId === 'object' && trackOrId.source === 'qq'
+    );
+    if (isQQObject) {
+      if (!this.isQQQueue && this._hasActiveNeteaseQueue()) {
+        store.dispatch(
+          'showToast',
+          '当前播放列表是网易云音乐，不能混入 QQ 音乐歌曲'
+        );
+        return false;
+      }
+      if (!this.isQQQueue || !this._qqQueue.length) {
+        const started = this.playQQTrack(trackOrId, [trackOrId]) !== false;
+        return started;
+      }
+      const insertAt = this._insertQQTrackAfterCurrent(trackOrId);
+      if (playNow) {
+        this._playQQQueueIndex(insertAt, true, UNPLAYABLE_CONDITION.NO_SKIP);
+      } else {
+        store.dispatch('showToast', '已设为下一首播放');
+      }
+      return true;
+    }
+    const trackID =
+      trackOrId && typeof trackOrId === 'object' ? trackOrId.id : trackOrId;
+    if (trackID === undefined || trackID === null || trackID === '')
+      return false;
+    if (this.isQQQueue) {
+      store.dispatch('showToast', '当前播放列表是 QQ音乐，不能混入网易云歌曲');
+      return false;
+    }
+    this._playNextList = [...this._playNextList, trackID];
     if (playNow) {
       this.playNextTrack();
+    } else {
+      store.dispatch('showToast', '已设为下一首播放');
     }
+    return true;
+  }
+
+  addTrackToQueue(trackOrId) {
+    const isQQObject = Boolean(
+      trackOrId && typeof trackOrId === 'object' && trackOrId.source === 'qq'
+    );
+    if (isQQObject) {
+      if (!this.isQQQueue && this._hasActiveNeteaseQueue()) {
+        store.dispatch(
+          'showToast',
+          '当前播放列表是网易云音乐，不能混入 QQ 音乐歌曲'
+        );
+        return false;
+      }
+      if (!this.isQQQueue || !this._qqQueue.length) {
+        const started = this.playQQTrack(trackOrId, [trackOrId]) !== false;
+        if (started) {
+          store.dispatch('showToast', '已加入当前播放列表');
+        }
+        return started;
+      }
+      this._qqQueue = [...this._qqQueue, trackOrId];
+      this._list = this._qqQueue.map(item => item.id);
+      this._current = this._qqCurrent;
+      store.dispatch('showToast', '已加入当前播放列表');
+      return true;
+    }
+    const trackID =
+      trackOrId && typeof trackOrId === 'object' ? trackOrId.id : trackOrId;
+    if (trackID === undefined || trackID === null || trackID === '')
+      return false;
+    if (this.isQQQueue) {
+      store.dispatch('showToast', '当前播放列表是 QQ音乐，不能混入网易云歌曲');
+      return false;
+    }
+    if (!Array.isArray(this._list) || this._list.length === 0) {
+      this.replacePlaylist(
+        [trackID],
+        (this._playlistSource && this._playlistSource.id) || 0,
+        (this._playlistSource && this._playlistSource.type) || 'playlist',
+        trackID
+      );
+      store.dispatch('showToast', '已加入当前播放列表');
+      return true;
+    }
+    this._list = [...this._list, trackID];
+    if (
+      this.shuffle &&
+      Array.isArray(this._shuffledList) &&
+      this._shuffledList.length
+    ) {
+      this._shuffledList = [...this._shuffledList, trackID];
+    }
+    store.dispatch('showToast', '已加入当前播放列表');
+    return true;
   }
   playPersonalFM() {
     this._isPersonalFM = true;
@@ -1408,7 +1590,7 @@ export default class {
 
   sendSelfToIpcMain() {
     if (process.env.IS_ELECTRON !== true) return false;
-    let liked = store.state.liked.songs.includes(this.currentTrack.id);
+    let liked = this.isCurrentTrackLiked;
     ipcRenderer?.send('player', {
       playing: this.playing,
       likedCurrentTrack: liked,
