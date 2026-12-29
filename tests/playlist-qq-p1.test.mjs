@@ -819,7 +819,12 @@ test('QQ 歌单双击播放并保持只读组件；NCM 原分支回归', async (
   ]) {
     assert.equal(qq.view.components.includes(name), false);
   }
-  assert.deepEqual(qq.view.events, ['play']);
+  // 列表仍只向上抛 play；页面自身的播放按钮与封面点击是 click
+  assert.deepEqual(
+    qq.view.events.filter(event => event !== 'click'),
+    ['play']
+  );
+  assert.ok(qq.view.events.includes('click'), 'QQ 歌单头提供播放入口');
   assert.ok(
     qq.view.images.some(image => image.source === 'qq' && image.size === 0)
   );

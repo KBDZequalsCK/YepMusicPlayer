@@ -21,6 +21,8 @@ export const PROVIDER_META = [
       'track.likeStatus',
       'playlist.writable',
       'playlist.addTrack',
+      'album.detail',
+      'artist.detail',
     ],
   },
 ];

@@ -143,17 +143,23 @@ test('静态扫描：歌曲列表支持双击播放、右键菜单与喜欢/歌�
   }
 });
 
-test('歌曲列表 key=uid，songmid 保持字符串，歌手/专辑纯文本且无导航，保留双击播放并新增右键与行内操作', () => {
+test('歌曲列表 key=uid，songmid 保持字符串，歌手/专辑可跳转 QQ 详情页，保留双击播放并新增右键与行内操作', () => {
   const fixture = track();
   const originalId = fixture.id;
   const output = render(trackComponent.options, {
     tracks: [fixture],
     total: null,
   });
-  assert.deepEqual(output.keys, ['qq:900719925474099312345']);
+  assert.deepEqual(output.keys, [
+    'qq:900719925474099312345',
+    'artist-artist-id-0',
+  ]);
   assert.equal(fixture.id, originalId);
   assert.equal(typeof fixture.id, 'string');
-  assert.equal(output.links.length, 0);
+  assert.deepEqual(output.links, [
+    '/qq/artist/artist-id',
+    '/qq/album/album-id',
+  ]);
   assert.ok(output.events.includes('dblclick'), '保留双击播放');
   assert.ok(output.events.includes('contextmenu'), '新增右键菜单');
   assert.ok(output.events.includes('click'), '新增行内喜欢/更多按钮');
@@ -167,7 +173,7 @@ test('歌曲列表 key=uid，songmid 保持字符串，歌手/专辑纯文本且
 test('QQ 歌曲图片 source=qq、size=0，原 URL 不追加任何参数', () => {
   const fixture = track();
   const output = render(trackComponent.options, { tracks: [fixture] });
-  assert.equal(output.images.length, 1);
+  assert.equal(output.images.length, 2);
   assert.deepEqual(output.images[0], {
     src: 'https://y.qq.com/cover.jpg',
     size: 0,
@@ -175,6 +181,29 @@ test('QQ 歌曲图片 source=qq、size=0，原 URL 不追加任何参数', () =>
     alt: '测试歌曲',
     fallback: 'cover',
   });
+  // 右键菜单顶部的歌曲信息卡复用 AppImage（source=qq，size=224）
+  assert.equal(output.images[1].source, 'qq');
+  assert.equal(output.images[1].size, 224);
+});
+
+test('多歌手行：逐个歌手都跳转 QQ 歌手页，歌手之间用 / 分隔', () => {
+  const output = render(trackComponent.options, {
+    tracks: [
+      track({
+        ar: [
+          { id: 'artist-a', name: '歌手甲' },
+          { id: 'artist-b', name: '歌手乙' },
+        ],
+      }),
+    ],
+  });
+  assert.deepEqual(output.links, [
+    '/qq/artist/artist-a',
+    '/qq/artist/artist-b',
+    '/qq/album/album-id',
+  ]);
+  assert.match(output.text, /歌手甲/);
+  assert.match(output.text, /歌手乙/);
 });
 
 test('total 数字显示、null 隐藏；加载/空态与空字段安全', () => {

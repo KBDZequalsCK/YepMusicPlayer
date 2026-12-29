@@ -189,12 +189,24 @@ export const ACTION_WHITELIST = Object.freeze({
     },
   },
   'album.detail': {
-    phase: 'P2',
-    params: { id: { type: PARAM_TYPES.STRING_OR_NUMBER, required: true } },
+    phase: 'P1',
+    params: {
+      id: {
+        type: PARAM_TYPES.STRING_OR_NUMBER,
+        required: true,
+        minLength: 1,
+      },
+    },
   },
   'artist.detail': {
-    phase: 'P2',
-    params: { id: { type: PARAM_TYPES.STRING_OR_NUMBER, required: true } },
+    phase: 'P1',
+    params: {
+      id: {
+        type: PARAM_TYPES.STRING_OR_NUMBER,
+        required: true,
+        minLength: 1,
+      },
+    },
   },
 });
 

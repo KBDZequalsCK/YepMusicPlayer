@@ -40,7 +40,14 @@ const QQ_ROUTE_BYPASS = [
   'providerUnsupported',
 ];
 // QQ 未登录也可浏览的公开内容页（只走 QQ provider，不触发网易云接口）
-const QQ_GUEST_ROUTES = ['home', 'explore', 'search', 'playlist'];
+const QQ_GUEST_ROUTES = [
+  'home',
+  'explore',
+  'search',
+  'playlist',
+  'qqAlbum',
+  'qqArtist',
+];
 
 const routes = [
   {
@@ -199,6 +206,18 @@ const routes = [
     name: 'providerUnsupported',
     component: ProviderNotice,
   },
+  {
+    path: '/qq/album/:id',
+    name: 'qqAlbum',
+    component: () => import('@/views/qqAlbum.vue'),
+    meta: { provider: 'qq' },
+  },
+  {
+    path: '/qq/artist/:id',
+    name: 'qqArtist',
+    component: () => import('@/views/qqArtist.vue'),
+    meta: { provider: 'qq' },
+  },
 ];
 
 const router = new VueRouter({
@@ -226,6 +245,19 @@ router.beforeEach(async (to, from, next) => {
     !QQ_ROUTE_BYPASS.includes(to.name)
   ) {
     // 来源不匹配的直达 URL 只提示，绝不发另一平台请求或切换 active。
+    return next({
+      name: 'providerMismatch',
+      params: { source: activeSource },
+      query: { from: to.fullPath },
+    });
+  }
+
+  // QQ 专属页面（QQ 专辑/歌手）：当前平台不是 QQ 时同样只提示，不跨平台取数
+  if (
+    to.meta.provider &&
+    to.meta.provider !== activeSource &&
+    !QQ_ROUTE_BYPASS.includes(to.name)
+  ) {
     return next({
       name: 'providerMismatch',
       params: { source: activeSource },

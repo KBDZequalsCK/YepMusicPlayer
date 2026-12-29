@@ -7,15 +7,25 @@
       <div class="qq-playlist-info">
         <AppImage
           class="qq-cover"
+          :class="{ clickable: qqTracks.length > 0 }"
           :src="qqPlaylist.coverImgUrl || ''"
           :size="0"
           source="qq"
           fallback="cover"
           :lazy="false"
+          @click.native="playQQPlaylist"
         />
         <div class="qq-info">
           <h1>{{ qqPlaylist.name || '' }}</h1>
           <div class="qq-creator">{{ qqPlaylist.creator.nickname || '' }}</div>
+          <button
+            type="button"
+            class="qq-play-button"
+            :disabled="qqTracks.length === 0"
+            @click="playQQPlaylist"
+          >
+            播放
+          </button>
           <div v-if="qqTrackCount !== null" class="qq-track-count">
             {{ qqTrackCount }} 首
           </div>
@@ -626,6 +636,11 @@ export default {
     ...mapActions(['playFirstTrackOnList', 'playTrackOnListByID', 'showToast']),
     playQQTrack(track) {
       this.$store.state.player.playQQTrack(track, this.qqTracks, this.routeId);
+    },
+    playQQPlaylist() {
+      const tracks = this.qqTracks;
+      if (!Array.isArray(tracks) || tracks.length === 0) return;
+      this.$store.state.player.playQQTrack(tracks[0], tracks, this.routeId);
     },
     currentRouteKey() {
       return `${this.activeSource}|${this.$route.name || ''}|${
@@ -1387,6 +1402,10 @@ export default {
     width: 288px;
     height: 288px;
     border-radius: 12px;
+
+    &.clickable {
+      cursor: pointer;
+    }
   }
 
   .qq-info {
@@ -1400,6 +1419,21 @@ export default {
     .qq-creator {
       margin-top: 24px;
       font-size: 18px;
+    }
+
+    .qq-play-button {
+      margin-top: 16px;
+      padding: 6px 20px;
+      border-radius: 16px;
+      background: var(--color-primary);
+      color: #fff;
+      font-size: 13px;
+      cursor: pointer;
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
     }
 
     .qq-track-count,

@@ -17,6 +17,10 @@ const PLAYLIST_WRITE_KEY = 'music.musicasset.PlaylistDetailWrite';
 const SONG_FAV_KEY = 'music.musicasset.SongFavRead';
 const SONG_FAV_DIR_ID = 201;
 const DUPLICATE_WRITE_CODES = new Set([80092, 200105]);
+// 公开网页 CGI：专辑详情 / 歌手专辑列表（游客可读，不写 qq.json）
+const ALBUM_INFO_URL = 'https://c.y.qq.com/v8/fcg-bin/fcg_v8_album_info_cp.fcg';
+const SINGER_ALBUM_URL =
+  'https://c.y.qq.com/v8/fcg-bin/fcg_v8_singer_album.fcg';
 
 function providerError(code, message) {
   const error = new Error(message);
@@ -45,6 +49,22 @@ function qqAlbumCover(raw = {}) {
   const pmid = firstText(album.pmid, raw.albumpmid);
   return pmid
     ? `https://y.gtimg.cn/music/photo_new/T002R500x500M000${pmid}.jpg`
+    : '';
+}
+
+// 专辑 mid → 500×500 封面（上游 CGI 不返回封面 URL，按官方图床规则拼接）
+function qqAlbumCoverByMid(albumMid) {
+  const mid = text(albumMid).trim();
+  return mid
+    ? `https://y.gtimg.cn/music/photo_new/T002R500x500M000${mid}_3.jpg`
+    : '';
+}
+
+// 歌手 mid → 300×300 头像（同上，上游歌手接口只返回 mid）
+function qqArtistAvatar(singerMid) {
+  const mid = text(singerMid).trim();
+  return mid
+    ? `https://y.gtimg.cn/music/photo_new/T001R300x300M000${mid}.jpg`
     : '';
 }
 
@@ -619,7 +639,123 @@ export function createQQApi(options = {}) {
     throwUpstreamWriteCode(retCode);
   }
 
+  // 公开网页 CGI（专辑详情 / 歌手专辑列表）：游客可读，用不落盘的内存 client，绝不写 qq.json
+  async function publicCgi(url) {
+    const client = getGuestClient();
+    let response;
+    try {
+      response = await client.get(url, {
+        maxRedirects: 0,
+        responseType: 'json',
+        validateStatus: () => true,
+      });
+    } catch (error) {
+      throw providerError(ERROR_CODES.NETWORK_ERROR, 'QQ 公开接口网络异常');
+    }
+    if (response && [403, 429].includes(response.status)) {
+      throw providerError(ERROR_CODES.RATE_LIMITED, 'QQ 请求被限流');
+    }
+    if (
+      !response ||
+      response.status !== 200 ||
+      !response.data ||
+      typeof response.data !== 'object'
+    ) {
+      throw providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 公开接口请求失败');
+    }
+    if (Number(response.data.code) !== 0) {
+      throw providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 公开接口返回异常');
+    }
+    const data = response.data.data;
+    return data && typeof data === 'object' ? data : {};
+  }
+
+  async function albumDetail(id) {
+    const albumMid = text(id).trim();
+    if (!albumMid) {
+      throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 专辑参数不合法');
+    }
+    const data = await publicCgi(
+      `${ALBUM_INFO_URL}?albummid=${encodeURIComponent(albumMid)}&format=json`
+    );
+    const cover = qqAlbumCoverByMid(albumMid);
+    const albumName = firstText(data.name, data.albumname);
+    const songs = Array.isArray(data.list) ? data.list : [];
+    const tracks = songs
+      .map(raw => {
+        const track = mapTrack(raw);
+        track.al = {
+          id: firstText(raw.albummid, albumMid),
+          name: firstText(raw.albumname, albumName),
+          picUrl: cover,
+        };
+        return track;
+      })
+      .filter(track => track.id);
+    return {
+      id: albumMid,
+      uid: `qq:album:${albumMid}`,
+      source: 'qq',
+      name: albumName,
+      cover,
+      description: firstText(data.desc),
+      company: firstText(data.company),
+      publishDate: firstText(data.aDate),
+      genre: firstText(data.genre, data.lan),
+      artist: {
+        id: firstText(data.singermid),
+        name: firstText(data.singername),
+      },
+      total: Number(data.total_song_num) || tracks.length,
+      tracks,
+    };
+  }
+
+  async function artistDetail(id) {
+    const singerMid = text(id).trim();
+    if (!singerMid) {
+      throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 歌手参数不合法');
+    }
+    const data = await publicCgi(
+      `${SINGER_ALBUM_URL}?singermid=${encodeURIComponent(
+        singerMid
+      )}&format=json&num=100&begin=0`
+    );
+    const rows = Array.isArray(data.list) ? data.list : [];
+    const albums = rows
+      .map(row => {
+        const albumMid = firstText(row.albumMID, row.albummid);
+        return {
+          id: albumMid,
+          name: firstText(row.albumName, row.albumname),
+          cover: qqAlbumCoverByMid(albumMid),
+          type: firstText(row.albumtype),
+          company: firstText(row.company),
+          publishDate: firstText(row.pubTime),
+          trackCount: Number(
+            (row.latest_song || {}).song_count || row.song_count || 0
+          ),
+          artist: {
+            id: firstText(row.singerMID, singerMid),
+            name: firstText(row.singerName),
+          },
+        };
+      })
+      .filter(album => album.id && album.name);
+    return {
+      id: singerMid,
+      uid: `qq:artist:${singerMid}`,
+      source: 'qq',
+      name: firstText(data.singer_name, data.singername),
+      avatar: qqArtistAvatar(singerMid),
+      total: Number(data.total) || albums.length,
+      albums,
+    };
+  }
+
   return {
+    albumDetail,
+    artistDetail,
     async recommendPlaylists(limit = 10) {
       const { response } = await request(
         {

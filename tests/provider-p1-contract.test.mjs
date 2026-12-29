@@ -37,6 +37,8 @@ async function checkFrozenContract() {
       'track.likeStatus',
       'playlist.writable',
       'playlist.addTrack',
+      'album.detail',
+      'artist.detail',
     ];
     if (
       PROVIDER_IDS.length !== 2 ||

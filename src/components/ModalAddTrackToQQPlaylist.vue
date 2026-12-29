@@ -95,6 +95,7 @@ export default {
           key: 'show',
           value,
         });
+        this.$store.commit('enableScrolling', !value);
       },
     },
     selectedTrackID() {

@@ -213,6 +213,8 @@ async function main() {
       'track.likeStatus',
       'playlist.writable',
       'playlist.addTrack',
+      'album.detail',
+      'artist.detail',
     ].every(action =>
       Object.prototype.hasOwnProperty.call(ACTION_WHITELIST, action)
     )
