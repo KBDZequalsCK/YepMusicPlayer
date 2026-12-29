@@ -13,7 +13,14 @@ on:
 
 jobs:
   release:
-    runs-on: macos-26-intel
+    runs-on: ${{ matrix.os }}
+    env:
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.snapcraft_token }}
+
+    strategy:
+      matrix:
+        # macOS 固定用 Intel runner，避免 macos-latest (arm64) 排队超时
+        os: [macos-26-intel, windows-latest, ubuntu-22.04]
 
     steps:
       - name: Check out Git repository
@@ -27,6 +34,18 @@ jobs:
           node-version: 16
           cache: 'yarn'
 
+      - name: Install RPM & Pacman (on Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update &&
+          sudo apt-get install --no-install-recommends -y rpm &&
+          sudo apt-get install --no-install-recommends -y libarchive-tools &&
+          sudo apt-get install --no-install-recommends -y libopenjp2-tools
+
+      - name: Install Snapcraft (on Ubuntu)
+        uses: samuelmeuli/action-snapcraft@v3
+        if: startsWith(matrix.os, 'ubuntu')
+
       - id: get_unm_version
         name: Get the installed UNM version
         run: |
@@ -35,12 +54,29 @@ jobs:
           echo "unmver=${unm_version}" >> "$GITHUB_OUTPUT"
         shell: bash
 
+      - name: Install UNM dependencies for Windows
+        if: runner.os == 'Windows'
+        run: |
+          ${{ env.YARN_INSTALL_NOPT }} \
+            @unblockneteasemusic/rust-napi-win32-x64-msvc@${{steps.get_unm_version.outputs.unmver}}
+        shell: bash
+
       - name: Install UNM dependencies for macOS
+        if: runner.os == 'macOS'
         run: |
           ${{ env.YARN_INSTALL_NOPT }} \
             @unblockneteasemusic/rust-napi-darwin-x64@${{steps.get_unm_version.outputs.unmver}} \
             @unblockneteasemusic/rust-napi-darwin-arm64@${{steps.get_unm_version.outputs.unmver}} \
             dmg-license
+        shell: bash
+
+      - name: Install UNM dependencies for Linux
+        if: runner.os == 'Linux'
+        run: |
+          ${{ env.YARN_INSTALL_NOPT }} \
+            @unblockneteasemusic/rust-napi-linux-x64-gnu@${{steps.get_unm_version.outputs.unmver}} \
+            @unblockneteasemusic/rust-napi-linux-arm64-gnu@${{steps.get_unm_version.outputs.unmver}} \
+            @unblockneteasemusic/rust-napi-linux-arm-gnueabihf@${{steps.get_unm_version.outputs.unmver}}
         shell: bash
 
       - name: Build/release Electron app
@@ -66,4 +102,16 @@ jobs:
         with:
           name: YepMusicPlayer-mac
           path: dist_electron/*-universal.dmg
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YepMusicPlayer-win
+          path: dist_electron/*Setup*.exe
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YepMusicPlayer-linux
+          path: dist_electron/*.AppImage
           if-no-files-found: ignore

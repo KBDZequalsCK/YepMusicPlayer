@@ -1,8 +1,10 @@
+import crypto from 'crypto';
 import { createHttpClient } from '../httpClient.js';
 import { ERROR_CODES } from '../types.js';
 import { read } from '../sessionStore.js';
 
 const MUSICU_URL = 'https://u.y.qq.com/cgi-bin/musicu.fcg';
+const MUSICS_URL = 'https://u.y.qq.com/cgi-bin/musics.fcg';
 const PROFILE_KEY = 'music.UserInfo.userInfoServer';
 const PLAYLIST_KEY = 'music.musicasset.PlaylistBaseRead';
 const FAVORITES_KEY = 'music.musicasset.PlaylistFavRead';
@@ -219,6 +221,55 @@ function gtkFromJar(jar) {
   return String(hash & 0x7fffffff);
 }
 
+// QQ PC 客户端请求签名（zzcSign 纯函数实现，算法参考开源项目洛雪音乐 lx-music-desktop）
+const ZZC_PART_1_INDEXES = [23, 14, 6, 36, 16, 40, 7, 19];
+const ZZC_PART_2_INDEXES = [16, 1, 32, 12, 19, 27, 8, 5];
+const ZZC_SCRAMBLE_VALUES = [
+  89, 39, 179, 150, 218, 82, 58, 252, 177, 52, 186, 123, 120, 64, 242, 133, 143,
+  161, 121, 179,
+];
+const PC_SEARCH_COMM = Object.freeze({
+  _channelid: '0',
+  _os_version: '6.2.9200-2',
+  ct: '19',
+  cv: '2151',
+  guid: '1F70E520B2EAA7D25E11760783C53CA9',
+  patch: '118',
+  psrf_access_token_expiresAt: 0,
+  psrf_qqaccess_token: '',
+  psrf_qqopenid: '',
+  psrf_qqunionid: '',
+  tmeAppID: 'qqmusic',
+  tmeLoginType: 0,
+  uin: '0',
+  wid: '7223299733393904640',
+});
+
+function zzcSign(textPayload) {
+  const hash = crypto
+    .createHash('sha1')
+    .update(textPayload, 'utf8')
+    .digest('hex');
+  const part1 = ZZC_PART_1_INDEXES.map(idx => hash[idx]).join('');
+  const part2 = ZZC_PART_2_INDEXES.map(idx => hash[idx]).join('');
+  const bytes = ZZC_SCRAMBLE_VALUES.map(
+    (value, i) => value ^ parseInt(hash.slice(i * 2, i * 2 + 2), 16)
+  );
+  const b64Part = Buffer.from(bytes)
+    .toString('base64')
+    .replace(/[\\/+=]/g, '');
+  return `zzc${part1}${b64Part}${part2}`.toLowerCase();
+}
+
+function getSearchId() {
+  let guid = '';
+  for (let i = 0; i < 32; i += 1) {
+    guid += Math.floor(Math.random() * 16).toString(16);
+  }
+  const suffix = String(Math.floor(Math.random() * 100000)).padStart(5, '0');
+  return guid.toUpperCase() + suffix;
+}
+
 function moduleData(response, key, optional = false) {
   const block =
     response &&
@@ -236,18 +287,74 @@ function moduleData(response, key, optional = false) {
 
 export function createQQApi(options = {}) {
   const createClient = options.createClient || createHttpClient;
+  // 游客公共请求专用内存 CookieJar：autoPersist=false，绝不落盘到 qq.json，也不触碰已登录会话
+  let guestClient = null;
+  function getGuestClient() {
+    if (!guestClient) {
+      guestClient = createClient('qq', {
+        autoPersist: false,
+        referer: 'https://y.qq.com/',
+      });
+    }
+    return guestClient;
+  }
 
-  async function request(requestsOrBuilder) {
+  // PC 客户端签名请求封装（用于游客取流等场景）：返回业务 data，统一处理限流/上游错误码
+  async function zzcPost(client, moduleName, method, param, uin = '0') {
+    const comm = { ...PC_SEARCH_COMM, uin: String(uin) };
+    const payload = {
+      comm,
+      [moduleName]: { module: moduleName, method, param },
+    };
+    const response = await client.post(
+      `${MUSICS_URL}?sign=${zzcSign(JSON.stringify(payload))}`,
+      payload,
+      {
+        maxRedirects: 0,
+        responseType: 'json',
+        validateStatus: () => true,
+        headers: { 'User-Agent': 'QQMusic 14090508(android 12)' },
+      }
+    );
+    if (response && [403, 429].includes(response.status)) {
+      throw providerError(ERROR_CODES.RATE_LIMITED, 'QQ 请求被限流');
+    }
+    if (
+      !response ||
+      response.status !== 200 ||
+      !response.data ||
+      typeof response.data !== 'object'
+    ) {
+      throw providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 请求失败');
+    }
+    const raw = response.data;
+    const block = raw[moduleName] || raw.req_0 || raw.req;
+    if (
+      !block ||
+      Number(block.code) !== 0 ||
+      !block.data ||
+      typeof block.data !== 'object'
+    ) {
+      throw providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 请求失败');
+    }
+    return block.data;
+  }
+
+  async function request(requestsOrBuilder, options = {}) {
     const session = read('qq');
-    if (session.state !== 'logged_in') {
+    const isLoggedIn = session.state === 'logged_in';
+    const allowGuest = options.allowGuest === true;
+    if (!isLoggedIn && !allowGuest) {
       throw providerError(ERROR_CODES.NOT_LOGGED_IN, 'QQ 尚未登录');
     }
-    const uin = numericUin(session);
+    const uin = isLoggedIn ? numericUin(session) : '0';
+    const client = isLoggedIn
+      ? createClient('qq', { referer: 'https://y.qq.com/' })
+      : getGuestClient();
     const requests =
       typeof requestsOrBuilder === 'function'
         ? requestsOrBuilder(uin)
         : requestsOrBuilder;
-    const client = createClient('qq', { referer: 'https://y.qq.com/' });
     let response;
     try {
       response = await client.post(
@@ -267,11 +374,17 @@ export function createQQApi(options = {}) {
       );
     } catch (error) {
       if (error && error.code === ERROR_CODES.RATE_LIMITED) throw error;
-      if (error && error.code === ERROR_CODES.SESSION_EXPIRED) throw error;
+      if (isLoggedIn && error && error.code === ERROR_CODES.SESSION_EXPIRED) {
+        throw error;
+      }
       throw providerError(ERROR_CODES.NETWORK_ERROR, 'QQ 资料请求网络异常');
     }
     if (response && response.status === 401) {
-      throw providerError(ERROR_CODES.SESSION_EXPIRED, 'QQ 登录已过期');
+      // 游客请求返回 401 只视为上游暂不可用，绝不把本地会话伪报成 SESSION_EXPIRED
+      if (isLoggedIn) {
+        throw providerError(ERROR_CODES.SESSION_EXPIRED, 'QQ 登录已过期');
+      }
+      throw providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 公开接口暂不可用');
     }
     if (response && [403, 429].includes(response.status)) {
       throw providerError(ERROR_CODES.RATE_LIMITED, 'QQ 资料请求被限流');
@@ -287,13 +400,16 @@ export function createQQApi(options = {}) {
 
   return {
     async recommendPlaylists(limit = 10) {
-      const { response } = await request({
-        req_0: {
-          module: 'playlist.HotRecommendServer',
-          method: 'get_hot_recommend',
-          param: { async: 1, cmd: 2, lan: 'all' },
+      const { response } = await request(
+        {
+          req_0: {
+            module: 'playlist.HotRecommendServer',
+            method: 'get_hot_recommend',
+            param: { async: 1, cmd: 2, lan: 'all' },
+          },
         },
-      });
+        { allowGuest: true }
+      );
       const data = moduleData(response, 'req_0');
       const rows = Array.isArray(data.v_hot)
         ? data.v_hot
@@ -385,26 +501,31 @@ export function createQQApi(options = {}) {
       let dirIdResolved = false;
 
       while (page < 50) {
-        let result = await request({
-          req_0: {
-            module: PLAYLIST_DETAIL_KEY,
-            method: 'CgiGetDiss',
-            param: {
-              disstid: playlistId,
-              dirid: dirId,
-              tag: true,
-              song_begin: offset,
-              song_num: 100,
-              userinfo: true,
-              orderlist: true,
-              onlysonglist: false,
+        let result = await request(
+          {
+            req_0: {
+              module: PLAYLIST_DETAIL_KEY,
+              method: 'CgiGetDiss',
+              param: {
+                disstid: playlistId,
+                dirid: dirId,
+                tag: true,
+                song_begin: offset,
+                song_num: 100,
+                userinfo: true,
+                orderlist: true,
+                onlysonglist: false,
+              },
             },
           },
-        });
-        let detailBlock = result.response && result.response.req_0;
+          { allowGuest: true }
+        );
+        const detailBlock = result.response && result.response.req_0;
         const detailData = detailBlock && detailBlock.data;
+        // 个人歌单 dirId 反查依赖用户自己的歌单列表，仅在已登录时执行
         if (
           !dirIdResolved &&
+          read('qq').state === 'logged_in' &&
           typeof playlistId === 'number' &&
           detailBlock &&
           (Number(detailBlock.code) !== 0 ||
@@ -440,22 +561,25 @@ export function createQQApi(options = {}) {
           if (matched && Number.isSafeInteger(Number(matched.dirId))) {
             dirId = Number(matched.dirId);
             dirIdResolved = true;
-            result = await request({
-              req_0: {
-                module: PLAYLIST_DETAIL_KEY,
-                method: 'CgiGetDiss',
-                param: {
-                  disstid: playlistId,
-                  dirid: dirId,
-                  tag: true,
-                  song_begin: offset,
-                  song_num: 100,
-                  userinfo: true,
-                  orderlist: true,
-                  onlysonglist: false,
+            result = await request(
+              {
+                req_0: {
+                  module: PLAYLIST_DETAIL_KEY,
+                  method: 'CgiGetDiss',
+                  param: {
+                    disstid: playlistId,
+                    dirid: dirId,
+                    tag: true,
+                    song_begin: offset,
+                    song_num: 100,
+                    userinfo: true,
+                    orderlist: true,
+                    onlysonglist: false,
+                  },
                 },
               },
-            });
+              { allowGuest: true }
+            );
           }
         }
         const response = result.response;
@@ -497,31 +621,106 @@ export function createQQApi(options = {}) {
       });
     },
     async searchTracks(keywords, limit = 50, offset = 0) {
+      // QQ 网页版 DoSearchForQQMusicDesktop 强制登录；PC 客户端签名协议支持游客搜索
+      // 上游签名搜索偶发返回非零业务码，参考开源客户端做法对临时错误做有界重试（每次换新 searchid 与 sign）
       const pageSize = Math.min(Math.max(Number(limit) || 50, 1), 100);
       const start = Math.max(Number(offset) || 0, 0);
-      const { response } = await request({
-        req_0: {
-          module: SEARCH_KEY,
-          method: 'DoSearchForQQMusicDesktop',
-          param: {
-            query: String(keywords).trim(),
-            page_num: Math.floor(start / pageSize) + 1,
-            num_per_page: pageSize,
-            search_type: 0,
-            searchid: String(Date.now()),
-            highlight: 1,
+      const retryDelay = Number.isFinite(options.retryDelay)
+        ? Math.max(options.retryDelay, 0)
+        : 250;
+      const maxAttempts = 3;
+      const trimmedQuery = String(keywords).trim();
+
+      let lastError = null;
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        const session = read('qq');
+        const isLoggedIn = session.state === 'logged_in';
+        const client = isLoggedIn
+          ? createClient('qq', { referer: 'https://y.qq.com/' })
+          : getGuestClient();
+        const comm = { ...PC_SEARCH_COMM };
+        if (isLoggedIn) comm.uin = numericUin(session);
+        const payload = {
+          comm,
+          [SEARCH_KEY]: {
+            module: SEARCH_KEY,
+            method: 'DoSearchForQQMusicDesktop',
+            param: {
+              grp: 1,
+              num_per_page: pageSize,
+              page_num: Math.floor(start / pageSize) + 1,
+              query: trimmedQuery,
+              remoteplace: 'txt.newclient.top',
+              search_type: 0,
+              searchid: getSearchId(),
+            },
           },
-        },
-      });
-      const data = moduleData(response, 'req_0');
-      const body =
-        data.body && typeof data.body === 'object' ? data.body : data;
-      const song =
-        body.song && typeof body.song === 'object' ? body.song : body;
-      if (!Array.isArray(song.list)) {
-        throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 搜索响应结构异常');
+        };
+
+        try {
+          const response = await client.post(
+            `${MUSICS_URL}?sign=${zzcSign(JSON.stringify(payload))}`,
+            payload,
+            {
+              maxRedirects: 0,
+              responseType: 'json',
+              validateStatus: () => true,
+              headers: { 'User-Agent': 'QQMusic 14090508(android 12)' },
+            }
+          );
+          if (response && [403, 429].includes(response.status)) {
+            // 限流属于风控信号，立即失败退出，不做自动重试
+            throw providerError(ERROR_CODES.RATE_LIMITED, 'QQ 搜索请求被限流');
+          }
+          if (
+            !response ||
+            response.status !== 200 ||
+            !response.data ||
+            typeof response.data !== 'object'
+          ) {
+            throw providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 搜索请求失败');
+          }
+          const raw = response.data;
+          const block = raw[SEARCH_KEY] || raw.req_0 || raw.req;
+          if (
+            !block ||
+            Number(block.code) !== 0 ||
+            !block.data ||
+            typeof block.data !== 'object'
+          ) {
+            throw providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 搜索请求失败');
+          }
+          const data = block.data;
+          const body =
+            data.body && typeof data.body === 'object' ? data.body : data;
+          const song =
+            body.song && typeof body.song === 'object' ? body.song : body;
+          if (!Array.isArray(song.list)) {
+            throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 搜索响应结构异常');
+          }
+          const metaSum = data.meta ? Number(data.meta.sum) : NaN;
+          const total =
+            Number.isFinite(metaSum) && metaSum >= 0
+              ? metaSum
+              : Number.isFinite(song.totalnum)
+              ? song.totalnum
+              : null;
+          return { tracks: song.list.map(mapTrack), total };
+        } catch (error) {
+          if (error && error.code === ERROR_CODES.RATE_LIMITED) throw error;
+          lastError =
+            error && error.code
+              ? error
+              : providerError(ERROR_CODES.NETWORK_ERROR, 'QQ 搜索请求网络异常');
+          if (attempt < maxAttempts && retryDelay > 0) {
+            await new Promise(resolve => setTimeout(resolve, retryDelay));
+          }
+        }
       }
-      return mapSearchPage({ list: song.list, total: song.totalnum });
+      throw (
+        lastError ||
+        providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 搜索请求失败')
+      );
     },
     async trackDetail(ids) {
       const songIds = Array.isArray(ids) ? ids.map(String) : [];
@@ -555,24 +754,59 @@ export function createQQApi(options = {}) {
       if (!/^[A-Za-z0-9]+$/.test(fileMid)) {
         throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 音频文件标识不合法');
       }
-      const { response } = await request(uin => ({
-        req_0: {
-          module: VKEY_KEY,
-          method: 'CgiGetVkey',
-          param: {
-            guid: String(Date.now()),
-            songmid: [songMid],
-            songtype: [0],
-            // QQ 的 songmid 用于授权，实际文件名必须使用 file.media_mid。
-            // 两者不同；用 songmid 会拿到存在但 404 的伪地址。
-            filename: [`M500${fileMid}.mp3`, `C400${fileMid}.m4a`],
-            uin,
-            loginflag: 1,
-            platform: '20',
+      let data;
+      if (read('qq').state === 'logged_in') {
+        // 已登录：沿用持久会话请求，保留会员/登录权限
+        const { response } = await request(uin => ({
+          req_0: {
+            module: VKEY_KEY,
+            method: 'CgiGetVkey',
+            param: {
+              guid: String(Date.now()),
+              songmid: [songMid],
+              songtype: [0],
+              // QQ 的 songmid 用于授权，实际文件名必须使用 file.media_mid。
+              // 两者不同；用 songmid 会拿到存在但 404 的伪地址。
+              filename: [`M500${fileMid}.mp3`, `C400${fileMid}.m4a`],
+              uin,
+              loginflag: 1,
+              platform: '20',
+            },
           },
-        },
-      }));
-      const data = moduleData(response, 'req_0');
+        }));
+        data = moduleData(response, 'req_0');
+      } else {
+        // 未登录：走 PC 签名协议取游客免费曲目音源（VIP/付费曲上游返回空 purl）
+        try {
+          data = await zzcPost(
+            getGuestClient(),
+            VKEY_KEY,
+            'CgiGetVkey',
+            {
+              guid: String(Date.now()),
+              songmid: [songMid],
+              songtype: [0],
+              filename: [`M500${fileMid}.mp3`, `C400${fileMid}.m4a`],
+              uin: '0',
+              loginflag: 1,
+              platform: '20',
+            },
+            '0'
+          );
+        } catch (error) {
+          if (
+            error &&
+            (error.code === ERROR_CODES.RATE_LIMITED ||
+              error.code === ERROR_CODES.UPSTREAM_ERROR)
+          ) {
+            throw error;
+          }
+          throw providerError(
+            ERROR_CODES.NETWORK_ERROR,
+            'QQ 播放地址请求网络异常'
+          );
+        }
+      }
       const infos = Array.isArray(data.midurlinfo) ? data.midurlinfo : [];
       const prefix = Array.isArray(data.sip) ? data.sip[0] : '';
       const info = infos.find(item => firstText(item && item.purl));
@@ -586,20 +820,23 @@ export function createQQApi(options = {}) {
       const songMid = String(id || '').trim();
       if (!songMid)
         throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 曲目参数不合法');
-      const { response } = await request({
-        req_0: {
-          module: LYRIC_KEY,
-          method: 'GetPlayLyricInfo',
-          param: {
-            songMID: songMid,
-            songID: 0,
-            trans: 1,
-            roma: 0,
-            crypt: 0,
-            qrc: 0,
+      const { response } = await request(
+        {
+          req_0: {
+            module: LYRIC_KEY,
+            method: 'GetPlayLyricInfo',
+            param: {
+              songMID: songMid,
+              songID: 0,
+              trans: 1,
+              roma: 0,
+              crypt: 0,
+              qrc: 0,
+            },
           },
         },
-      });
+        { allowGuest: true }
+      );
       const data = moduleData(response, 'req_0');
       const decode = value => {
         if (!value || typeof value !== 'string') return '';

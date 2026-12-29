@@ -222,17 +222,19 @@ test('正常切换先 reset 后 activate，成功才写 mirror 并进 library', 
   ]);
 });
 
-test('QQ 未登录与过期分别给最少扫码恢复路径和明确原因', async () => {
+test('QQ 未登录与过期切到 QQ 首页免登录浏览公开内容，不回退网易云也不登出原平台', async () => {
   const cases = [
     {
       state: 'logged_out',
-      route: '/login/qq?from=switch',
-      message: 'QQ音乐与网易云音乐账号不互通，请扫码登录；原平台登录状态已保留',
+      route: '/',
+      message:
+        'QQ音乐当前可免登录浏览公开内容，账号与网易云不互通；原平台登录状态已保留',
     },
     {
       state: 'expired',
-      route: '/login/qq?from=switch&reason=expired',
-      message: 'QQ音乐登录已过期，请重新扫码；原平台登录状态已保留',
+      route: '/',
+      message:
+        'QQ音乐登录已过期，当前可免登录浏览 QQ 公开内容；原平台登录状态已保留',
     },
   ];
   for (const item of cases) {
@@ -244,9 +246,10 @@ test('QQ 未登录与过期分别给最少扫码恢复路径和明确原因', as
     });
     const result = await env.switchProvider('qq');
     assert.equal(result.route, item.route);
-    assert.equal(result.needsLogin, true);
+    assert.equal(result.needsLogin, false);
     assert.equal(env.events.at(-2), `route:${item.route}`);
     assert.equal(env.events.at(-1), `toast:${item.message}`);
+    assert.equal(env.store.state.data.activeSource, 'qq');
     assert.equal(
       env.events.some(event => event.includes('logout')),
       false
@@ -364,11 +367,13 @@ async function loadPlayer(handlers = {}) {
       settings: {
         automaticallyCacheSongs: false,
         enableUnblockNeteaseMusic: false,
+        enableOsdlyricsSupport: false,
         enableDiscordRichPresence: false,
       },
     },
     commit() {},
-    dispatch() {},
+    dispatch: (type, payload) =>
+      handlers.dispatch ? handlers.dispatch(type, payload) : undefined,
   };
   class Howl {
     static instances = [];
@@ -442,7 +447,9 @@ async function loadPlayer(handlers = {}) {
       scrobble: async () => ({}),
     }),
     '@/store': synthetic(context, { default: store }),
-    '@/utils/auth': synthetic(context, { isAccountLoggedIn: () => true }),
+    '@/utils/auth': synthetic(context, {
+      isAccountLoggedIn: handlers.isAccountLoggedIn || (() => true),
+    }),
     '@/utils/imageUrl': synthetic(context, {
       normalizeImageUrl: value => value,
     }),
@@ -457,6 +464,7 @@ async function loadPlayer(handlers = {}) {
       getTrackSource: (...args) => api.getTrackSource(...args),
     }),
     '@/utils/platform': synthetic(context, {
+      isCreateMpris: false,
       isCreateTray: false,
       isMac: handlers.isMac ?? false,
     }),
@@ -911,4 +919,116 @@ test('迟到 FM 与歌单 Promise 均不能恢复队列或起播', async () => {
   assert.deepEqual([...player._list], []);
   assert.equal(detailCalls, 0);
   assert.equal(Howl.instances.length, 0);
+});
+
+test('网易云 replacePlaylist 不会被上一首 QQ 曲目来源劫持进空 QQ 队列', async () => {
+  const played = [];
+  const env = await loadPlayer({
+    isAccountLoggedIn: () => false,
+    getTrackDetail: async id => ({
+      songs: [
+        {
+          id: Number(id),
+          name: 'NCM-' + id,
+          dt: 100000,
+          ar: [{ name: '歌手' }],
+          al: { id: '1', name: '专辑', picUrl: '' },
+        },
+      ],
+    }),
+    getMP3: async id => ({
+      data: [
+        {
+          url: 'http://m.test/song-' + id + '.mp3',
+          br: 320000,
+          freeTrialInfo: null,
+        },
+      ],
+    }),
+  });
+  // 模拟此前停留在一首 QQ 曲目且 QQ 队列已空的状态
+  env.player._currentTrack = { id: 'qqOld', source: 'qq', name: '旧QQ' };
+  env.player._qqQueue = [];
+  env.player._qqCurrent = 0;
+  env.player._playAudioSource = src => {
+    played.push(src);
+    return true;
+  };
+
+  env.player.replacePlaylist([101, 102], 0, 'artist', 102);
+  for (let i = 0; i < 4; i += 1) await new Promise(r => setImmediate(r));
+
+  assert.equal(env.player.currentTrack.id, 102);
+  assert.notEqual(env.player.currentTrack.source, 'qq');
+  assert.equal(env.player.isQQQueue, false);
+  assert.deepEqual(played, ['https://m.test/song-102.mp3']);
+});
+
+test('网易云游客统一走 getMP3(/song/url) 而非失效 outer/url，跳过试听片段', async () => {
+  const mp3Calls = [];
+  const env = await loadPlayer({
+    isAccountLoggedIn: () => false,
+    getMP3: async id => {
+      mp3Calls.push(id);
+      if (id === 11) {
+        return {
+          data: [
+            {
+              url: 'http://m.test/trial.mp3',
+              br: 128000,
+              freeTrialInfo: { start: 0, end: 45 },
+            },
+          ],
+        };
+      }
+      return {
+        data: [
+          { url: 'http://m.test/full.mp3', br: 320000, freeTrialInfo: null },
+        ],
+      };
+    },
+  });
+  const guestTrack = { id: 11, name: '游客曲', dt: 100000, ar: [], al: {} };
+  assert.equal(await env.player._getAudioSourceFromNetease(guestTrack), null);
+  guestTrack.id = 22;
+  assert.equal(
+    await env.player._getAudioSourceFromNetease(guestTrack),
+    'https://m.test/full.mp3'
+  );
+  assert.deepEqual(mp3Calls, [11, 22]);
+});
+
+test('QQ 用户双击无音源曲目只给一次明确提示且不自动连环跳下一首', async () => {
+  const toasts = [];
+  let skips = 0;
+  const env = await loadPlayer({
+    invokeProvider: async () => ({
+      ok: false,
+      error: { code: 'NO_PLAY_URL', message: 'no url' },
+    }),
+    dispatch: (type, payload) => {
+      if (type === 'showToast') toasts.push(payload);
+    },
+  });
+  env.player._playNextTrack = () => {
+    skips += 1;
+    return true;
+  };
+  const vipTrack = {
+    id: 'vip1',
+    source: 'qq',
+    name: 'VIP测试曲',
+    pay: { playRequired: true },
+    dt: 10000,
+    ar: [{ name: '歌手' }],
+    al: { id: '', name: '', picUrl: '' },
+  };
+  const queue = [vipTrack, { ...vipTrack, id: 'vip2', name: 'VIP第二首' }];
+  await env.player.playQQTrack(vipTrack, queue, 0);
+  for (let i = 0; i < 4; i += 1) await new Promise(r => setImmediate(r));
+
+  assert.equal(skips, 0);
+  assert.equal(toasts.length, 1);
+  assert.ok(toasts[0].includes('VIP测试曲') && toasts[0].includes('登录'));
+  assert.equal(env.player.playing, false);
 });

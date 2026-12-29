@@ -262,13 +262,34 @@ test('QQ logged_in 冷启动进入 library，且网易云未登录不会触发 N
   assert.equal(app.store.state.data.activeSource, 'qq');
 });
 
-test('QQ logged_out/expired 冷启动进入 QQ 登录页，不自动回退网易云', async () => {
+test('QQ logged_out/expired 冷启动可停留在 QQ 首页，首页/发现/搜索/歌单详情免登录放行', async () => {
   for (const state of ['logged_out', 'expired']) {
     const app = await loadRouter({
       active: 'qq',
       status: { available: true, state },
     });
-    const target = await app.navigate({ name: 'home' });
+    // 冷启动未登录不再强制跳登录页，也不重定向去 library，留在 QQ 首页
+    assert.equal(await app.navigate({ name: 'home' }), undefined);
+    assert.equal(
+      await app.navigate({ name: 'explore' }, { name: 'home' }),
+      undefined
+    );
+    assert.equal(
+      await app.navigate(
+        { name: 'search', params: { keywords: 'QQ' } },
+        { name: 'home' }
+      ),
+      undefined
+    );
+    assert.equal(
+      await app.navigate(
+        { name: 'playlist', params: { id: '12345' }, query: { source: 'qq' } },
+        { name: 'home' }
+      ),
+      undefined
+    );
+    // 个人音乐库仍需登录：去 QQ 登录页，绝不自动回退网易云或触发网易云登录判断
+    const target = await app.navigate({ name: 'library' }, { name: 'home' });
     assert.equal(target.name, 'loginProvider');
     assert.equal(target.params.source, 'qq');
     assert.equal(
@@ -278,6 +299,41 @@ test('QQ logged_out/expired 冷启动进入 QQ 登录页，不自动回退网易
     assert.equal(app.store.state.data.activeSource, 'qq');
     assert.equal(app.calls.loose + app.calls.account, 0);
   }
+});
+
+test('QQ 未登录平台隔离：网易云来源 URL 直达拒绝、网易云专属页面只提示不支持', async () => {
+  const app = await loadRouter({
+    active: 'qq',
+    status: { available: true, state: 'logged_out' },
+  });
+  // 带 source=netease 的直达 URL 直接 providerMismatch，不查 QQ 状态也不发任何请求
+  for (const name of ['playlist', 'search', 'home', 'explore']) {
+    const target = await app.navigate({
+      name,
+      params: { id: '123', keywords: 'test' },
+      query: { source: 'netease' },
+    });
+    assert.equal(target.name, 'providerMismatch');
+  }
+  assert.equal(app.calls.status, 0);
+
+  // 网易云专属路由在 QQ（包括未登录）下只显示 providerUnsupported，不加载网易云内容
+  for (const name of [
+    'album',
+    'artist',
+    'artistMV',
+    'mv',
+    'searchType',
+    'newAlbum',
+    'likedSongs',
+    'dailySongs',
+  ]) {
+    const target = await app.navigate({ name, meta: { requireLogin: true } });
+    assert.equal(target.name, 'providerUnsupported');
+    assert.equal(target.params.source, 'qq');
+  }
+  assert.equal(app.store.state.data.activeSource, 'qq');
+  assert.equal(app.calls.loose + app.calls.account, 0);
 });
 
 test('QQ disabled/load_failed 进入不可用页，保留 active 且不调用 NCM 登录判断', async () => {

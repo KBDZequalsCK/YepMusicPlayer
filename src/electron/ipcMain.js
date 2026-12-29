@@ -4,7 +4,7 @@ import { registerGlobalShortcut } from '@/electron/globalShortcut';
 import cloneDeep from 'lodash/cloneDeep';
 import shortcuts from '@/utils/shortcuts';
 import { createMenu } from './menu';
-import { isCreateTray } from '@/utils/platform';
+import { isCreateTray, isMac } from '@/utils/platform';
 
 const clc = require('cli-color');
 const log = text => {
@@ -27,6 +27,40 @@ const exitAsk = (e, win) => {
         e.preventDefault(); //阻止默认行为
         win.minimize(); //调用 最小化实例方法
       } else if (result.response == 1) {
+        win = null;
+        //app.quit();
+        app.exit(); //exit()直接关闭客户端，不会执行quit();
+      }
+    })
+    .catch(err => {
+      log(err);
+    });
+};
+
+const exitAskWithoutMac = (e, win) => {
+  e.preventDefault(); //阻止默认行为
+  dialog
+    .showMessageBox({
+      type: 'info',
+      title: 'Information',
+      cancelId: 2,
+      defaultId: 0,
+      message: '确定要关闭吗？',
+      buttons: ['最小化到托盘', '直接退出'],
+      checkboxLabel: '记住我的选择',
+    })
+    .then(result => {
+      if (result.checkboxChecked && result.response !== 2) {
+        win.webContents.send(
+          'rememberCloseAppOption',
+          result.response === 0 ? 'minimizeToTray' : 'exit'
+        );
+      }
+
+      if (result.response === 0) {
+        e.preventDefault(); //阻止默认行为
+        win.hide(); //调用 最小化实例方法
+      } else if (result.response === 1) {
         win = null;
         //app.quit();
         app.exit(); //exit()直接关闭客户端，不会执行quit();
@@ -165,8 +199,22 @@ export function initIpcMain(win, store, trayEventEmitter) {
   );
 
   ipcMain.on('close', e => {
-    win.hide();
-    exitAsk(e, win);
+    if (isMac) {
+      win.hide();
+      exitAsk(e, win);
+    } else {
+      let closeOpt = store.get('settings.closeAppOption');
+      if (closeOpt === 'exit') {
+        win = null;
+        //app.quit();
+        app.exit(); //exit()直接关闭客户端，不会执行quit();
+      } else if (closeOpt === 'minimizeToTray') {
+        e.preventDefault();
+        win.hide();
+      } else {
+        exitAskWithoutMac(e, win);
+      }
+    }
   });
 
   ipcMain.on('minimize', () => {

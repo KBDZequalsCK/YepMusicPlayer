@@ -30,6 +30,8 @@ const readonlyFixture = fixture('readonly.json');
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ypm-qq-adapter-'));
 process.env.YPM_PROVIDER_SESSION_DIR = tempRoot;
 const sessionFile = () => path.join(dir(), 'qq.json');
+const sessionFileExistsNonEmpty = () =>
+  fs.existsSync(sessionFile()) && fs.statSync(sessionFile()).size > 0;
 
 function createResponse() {
   return {
@@ -1050,10 +1052,13 @@ async function run() {
   });
   assert.equal(search.total, 1);
   assert.equal(search.tracks[0].id, 'search-1');
+  const searchCall = loggedIn.calls[11];
+  const searchBody = searchCall.data;
   assert.equal(
-    loggedIn.calls[11].data.req_0.module,
+    (searchBody['music.search.SearchCgiService'] || searchBody.req_0).module,
     'music.search.SearchCgiService'
   );
+  assert.ok(searchCall.url.includes('musics.fcg?sign=zzc'));
 
   loggedIn.queue.push({
     status: 200,
@@ -1532,10 +1537,6 @@ async function run() {
   );
   assert.equal(lifecycle.adapter.status().session.state, 'logged_out');
   await expectCode(
-    lifecycle.adapter.invoke('track.playUrl', { id: 'synthetic' }),
-    ERROR_CODES.NOT_LOGGED_IN
-  );
-  await expectCode(
     lifecycle.adapter.invoke('user.profile', {}),
     ERROR_CODES.NOT_LOGGED_IN
   );
@@ -1614,6 +1615,234 @@ async function run() {
   assert.equal(mapTrackList([readonlyFixture.track]).tracks.length, 1);
   console.log(
     'PASS 合成只读映射：字符串 songmid、NCM-shape、未知 total/trackCount=null'
+  );
+
+  // 未登录 QQ 公共浏览：游客请求使用独立 autoPersist:false 内存 client，不碰 qq.json，不串登录态
+  write('qq', {
+    cookies: [
+      { name: 'qqmusic_key', value: 'stale-key', domain: 'qq.com', path: '/' },
+    ],
+    tokens: { musicid: '999999' },
+    state: 'logged_out',
+  });
+  const beforeGuestBytes = fs.readFileSync(sessionFile(), 'utf8');
+  const guestQueue = [
+    {
+      status: 200,
+      data: {
+        req_0: {
+          code: 0,
+          data: {
+            v_hot: [
+              {
+                content_id: 12345,
+                title: '游客可见推荐歌单',
+                cover: 'https://qpic.test/cover.jpg',
+              },
+            ],
+          },
+        },
+      },
+    },
+    {
+      status: 200,
+      data: {
+        'music.search.SearchCgiService': {
+          code: 0,
+          data: {
+            meta: { sum: 88 },
+            body: {
+              song: {
+                list: [
+                  {
+                    mid: 'qq-song-mid',
+                    name: 'QQ搜索歌',
+                    interval: 200,
+                    singer: [{ mid: 's1', name: 'QQ歌手' }],
+                    album: { mid: 'al1', name: 'QQ专辑' },
+                    file: { media_mid: 'media-1' },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    },
+    { status: 401, data: {} },
+  ];
+  const guest = adapterWith(guestQueue);
+  const guestRecs = await guest.adapter.invoke('playlist.recommend', {
+    limit: 10,
+  });
+  assert.equal(guestRecs.length, 1);
+  assert.equal(guestRecs[0].id, '12345');
+  assert.equal(guestRecs[0].name, '游客可见推荐歌单');
+  assert.equal(guestRecs[0].source, 'qq');
+  assert.equal(guest.calls[0].data.comm.uin, '0');
+
+  const guestSearch = await guest.adapter.invoke('search.tracks', {
+    keywords: 'QQ',
+    limit: 20,
+    offset: 0,
+  });
+  assert.equal(guestSearch.total, 88);
+  assert.equal(guestSearch.tracks[0].id, 'qq-song-mid');
+  assert.equal(guestSearch.tracks[0].uid, 'qq:qq-song-mid');
+  assert.equal(guestSearch.tracks[0].source, 'qq');
+  assert.equal(guest.calls[1].data.comm.uin, '0');
+  assert.ok(guest.calls[1].url.includes('musics.fcg?sign=zzc'));
+  assert.equal(
+    guest.calls[1].config.headers['User-Agent'],
+    'QQMusic 14090508(android 12)'
+  );
+  // 两次游客公共请求复用同一个内存 client，且只创建 autoPersist:false client（推荐 + 搜索）
+  const guestClients = guest.clientOptions.filter(
+    o => o && o.autoPersist === false
+  );
+  assert.equal(guestClients.length, 1);
+
+  const callsBeforeProtected = guest.calls.length;
+  for (const [action, params] of [
+    ['playlist.list', { limit: 20 }],
+    ['user.profile', {}],
+    ['track.detail', { ids: ['qqsongmid'] }],
+  ]) {
+    await expectCode(
+      guest.adapter.invoke(action, params),
+      ERROR_CODES.NOT_LOGGED_IN
+    );
+  }
+  assert.equal(
+    guest.calls.length,
+    callsBeforeProtected,
+    '需登录接口在游客态绝不发 HTTP 请求'
+  );
+
+  await expectCode(
+    guest.adapter.invoke('playlist.recommend', { limit: 10 }),
+    ERROR_CODES.UPSTREAM_ERROR
+  );
+  assert.equal(fs.readFileSync(sessionFile(), 'utf8'), beforeGuestBytes);
+  assert.equal(sessionFileExistsNonEmpty(), true);
+
+  // 游客免费曲播放地址（zzcSign PC 协议）：有 purl 返回 https 链接，VIP 空 purl 抛 NO_PLAY_URL，会话文件零改动
+  const guestPlayOk = adapterWith([
+    {
+      status: 200,
+      data: {
+        'vkey.GetVkeyServer': {
+          code: 0,
+          data: {
+            sip: ['http://aqqmusic.tc.qq.com/'],
+            midurlinfo: [{ purl: 'M500fm1.mp3?vkey=guesttoken' }],
+          },
+        },
+      },
+    },
+  ]);
+  const freeUrl = await guestPlayOk.adapter.invoke('track.playUrl', {
+    id: 'qqsongmid',
+    mediaMid: 'fm1',
+  });
+  assert.equal(
+    freeUrl.url,
+    'https://aqqmusic.tc.qq.com/M500fm1.mp3?vkey=guesttoken'
+  );
+  assert.ok(guestPlayOk.calls[0].url.includes('musics.fcg?sign=zzc'));
+  assert.equal(guestPlayOk.calls[0].data.comm.uin, '0');
+  assert.equal(guestPlayOk.clientOptions[0]?.autoPersist, false);
+
+  const guestPlayVip = adapterWith([
+    {
+      status: 200,
+      data: {
+        'vkey.GetVkeyServer': {
+          code: 0,
+          data: {
+            sip: ['http://aqqmusic.tc.qq.com/'],
+            midurlinfo: [{ purl: '' }],
+          },
+        },
+      },
+    },
+  ]);
+  await expectCode(
+    guestPlayVip.adapter.invoke('track.playUrl', { id: 'qqsongmid' }),
+    ERROR_CODES.NO_PLAY_URL
+  );
+  assert.equal(fs.readFileSync(sessionFile(), 'utf8'), beforeGuestBytes);
+
+  // 已登录搜索仍带真实 uin 并使用非游客 client（可持久 Cookie）
+  write('qq', { state: 'logged_in', tokens: { musicid: '123456' } });
+  const loggedSearch = adapterWith([
+    {
+      status: 200,
+      data: {
+        'music.search.SearchCgiService': {
+          code: 0,
+          data: { meta: { sum: 1 }, body: { song: { list: [] } } },
+        },
+      },
+    },
+  ]);
+  const ls = await loggedSearch.adapter.invoke('search.tracks', {
+    keywords: 'test',
+  });
+  assert.equal(ls.total, 1);
+  assert.equal(loggedSearch.calls[0].data.comm.uin, '123456');
+  assert.notEqual(loggedSearch.clientOptions[0]?.autoPersist, false);
+
+  // 搜索临时上游错误自动重试：首次业务码非零失败后换 searchid 重试成功
+  write('qq', { state: 'logged_out', cookies: [], tokens: null });
+  const retryAdapter = adapterWith([
+    {
+      status: 200,
+      data: {
+        'music.search.SearchCgiService': { code: 1001, data: {} },
+      },
+    },
+    {
+      status: 200,
+      data: {
+        'music.search.SearchCgiService': {
+          code: 0,
+          data: { meta: { sum: 7 }, body: { song: { list: [] } } },
+        },
+      },
+    },
+  ]);
+  const retried = await retryAdapter.adapter.invoke('search.tracks', {
+    keywords: 'retry-test',
+  });
+  assert.equal(retried.total, 7);
+  assert.equal(retryAdapter.calls.length, 2);
+  const sid0 =
+    retryAdapter.calls[0].data['music.search.SearchCgiService'].param.searchid;
+  const sid1 =
+    retryAdapter.calls[1].data['music.search.SearchCgiService'].param.searchid;
+  assert.notEqual(sid0, sid1);
+
+  // 限流（HTTP 429）不重试，立即报错退出
+  const rateAdapter = adapterWith([
+    { status: 429, data: {} },
+    {
+      status: 200,
+      data: {
+        'music.search.SearchCgiService': {
+          code: 0,
+          data: { meta: { sum: 1 }, body: { song: { list: [] } } },
+        },
+      },
+    },
+  ]);
+  await expectCode(
+    rateAdapter.adapter.invoke('search.tracks', { keywords: 'rate-test' }),
+    ERROR_CODES.RATE_LIMITED
+  );
+  assert.equal(rateAdapter.calls.length, 1);
+  console.log(
+    'PASS QQ 游客公共浏览：推荐/搜索免登录、会话零落盘、需登录接口拦截且不串平台、临时错误重试与限流熔断'
   );
 }
 

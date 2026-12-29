@@ -228,3 +228,97 @@ test('trackCount 仅已知时显示；歌单加载/空态与空字段安全', ()
   );
   assert.match(render(playlistComponent.options, {}).text, /暂无歌单/);
 });
+
+test('Navbar 搜索：输入法组合回车不抢跑，组合结束回车与图标点击可正常触发搜索', async () => {
+  const source = await readFile(
+    new URL('../src/components/Navbar.vue', import.meta.url),
+    'utf8'
+  );
+  const sfc = compiler.parseComponent(source);
+  const compiled = compiler.compile(sfc.template.content);
+  assert.deepEqual(compiled.errors, []);
+
+  const scriptWithoutImports = sfc.script.content
+    .replace(/^import .*$/gm, '')
+    .replace('export default', 'return');
+  const stubComponent = {};
+  const options = new Function(
+    'mapState',
+    'isLooseLoggedIn',
+    'Win32Titlebar',
+    'LinuxTitlebar',
+    'ButtonIcon',
+    'ContextMenu',
+    'AppImage',
+    'ProviderSwitcher',
+    scriptWithoutImports
+  )(
+    () => ({}),
+    () => false,
+    stubComponent,
+    stubComponent,
+    stubComponent,
+    stubComponent,
+    stubComponent,
+    stubComponent
+  );
+  const doSearch = options.methods.doSearch;
+
+  const makeVm = keywords => {
+    const pushed = [];
+    return {
+      vm: {
+        keywords,
+        $route: { name: 'home', params: {} },
+        $router: { push: target => pushed.push(target) },
+      },
+      pushed,
+    };
+  };
+
+  // 输入法组合期间回车（keyCode 229 或 isComposing=true）不得触发搜索
+  for (const ev of [
+    { key: 'Enter', keyCode: 229, isComposing: true },
+    { key: 'Enter', keyCode: 13, isComposing: true },
+    { key: 'Process', keyCode: 13 },
+    { key: 'Unidentified', keyCode: 0 },
+  ]) {
+    const { vm, pushed } = makeVm('zhoujielun');
+    doSearch.call(vm, ev);
+    assert.equal(
+      pushed.length,
+      0,
+      `组合回车不应触发搜索: ${JSON.stringify(ev)}`
+    );
+  }
+
+  // 组合结束汉字上屏后按回车：正常搜索并去掉首尾空格
+  const afterIme = makeVm(' 周杰伦 ');
+  afterIme.vm.$route = { name: 'search', params: { keywords: '旧词' } };
+  doSearch.call(afterIme.vm, {
+    key: 'Enter',
+    keyCode: 13,
+    isComposing: false,
+  });
+  assert.deepEqual(afterIme.pushed, [
+    { name: 'search', params: { keywords: '周杰伦' } },
+  ]);
+
+  // 鼠标点击放大镜图标触发 doSearch（无键盘事件字段）也能搜索
+  const clickVm = makeVm('林俊杰');
+  doSearch.call(clickVm.vm, { type: 'click' });
+  assert.deepEqual(clickVm.pushed, [
+    { name: 'search', params: { keywords: '林俊杰' } },
+  ]);
+
+  // 纯空格或无关键词不发起搜索；同关键词不重复跳转
+  for (const kw of ['', '   ']) {
+    const blank = makeVm(kw);
+    doSearch.call(blank.vm, { key: 'Enter', keyCode: 13 });
+    assert.equal(blank.pushed.length, 0);
+  }
+  const same = makeVm('周杰伦');
+  same.vm.$route = { name: 'search', params: { keywords: '周杰伦' } };
+  doSearch.call(same.vm, { key: 'Enter', keyCode: 13 });
+  assert.equal(same.pushed.length, 0);
+});

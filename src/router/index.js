@@ -39,6 +39,8 @@ const QQ_ROUTE_BYPASS = [
   'providerMismatch',
   'providerUnsupported',
 ];
+// QQ 未登录也可浏览的公开内容页（只走 QQ provider，不触发网易云接口）
+const QQ_GUEST_ROUTES = ['home', 'explore', 'search', 'playlist'];
 
 const routes = [
   {
@@ -229,6 +231,13 @@ router.beforeEach(async (to, from, next) => {
   }
 
   if (activeSource === 'qq' && !QQ_ROUTE_BYPASS.includes(to.name)) {
+    // 网易云专属页面在任何 QQ 登录态下都只提示不支持，不进入 QQ 登录也不加载网易云内容
+    if (NETEASE_ONLY_ROUTES.includes(to.name)) {
+      return next({
+        name: 'providerUnsupported',
+        params: { source: 'qq' },
+      });
+    }
     const status = await getStatus('qq');
     if (!status || !status.available) {
       return next({
@@ -236,21 +245,17 @@ router.beforeEach(async (to, from, next) => {
         params: { source: 'qq' },
       });
     }
-    if (status.state !== 'logged_in') {
+    const isQQLoggedIn = status.state === 'logged_in';
+    // QQ 未登录/过期：首页、发现、搜索、QQ 歌单详情直接放行；个人音乐库等仍引导扫码，不自动回退网易云
+    if (!isQQLoggedIn && !QQ_GUEST_ROUTES.includes(to.name)) {
       return next({
         name: 'loginProvider',
         params: { source: 'qq' },
         query: status.state === 'expired' ? { reason: 'expired' } : {},
       });
     }
-    if (!from.name && to.name === 'home') {
+    if (isQQLoggedIn && !from.name && to.name === 'home') {
       return next({ name: 'library' });
-    }
-    if (NETEASE_ONLY_ROUTES.includes(to.name)) {
-      return next({
-        name: 'providerUnsupported',
-        params: { source: 'qq' },
-      });
     }
     return next();
   }
