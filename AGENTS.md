@@ -6,19 +6,20 @@
 
 - **YepMusicPlayer** `0.4.11`：基于 YesPlayMusic 0.4.11 的跨平台桌面 / 网页音乐播放器（支持 macOS、Windows、Linux 桌面端与网页构建；Windows 支持已在当前二开代码上恢复）。
 - 技术栈：Vue 2.6 + Vuex 3 + Vue Router 3 + vue-cli 4（webpack 4）+ Electron 13.6.9 + electron-builder 23 + Howler + Dexie（IndexedDB）。
-- 已实现：网易云音乐（扫码登录、搜索、歌单、专辑、歌手、MV、云盘）、QQ 音乐（扫码登录、平台切换、搜索 / 歌单 / 详情及 `track.playUrl` 适配）、播放队列、歌词、私人 FM、每日推荐、Last.fm Scrobble、外观与快捷键、Touch Bar（仅 macOS）/ 托盘。
+- 已实现：网易云音乐（扫码登录、搜索、歌单、专辑、歌手、MV、云盘）、QQ 音乐（扫码登录、游客浏览、平台切换、搜索 / 歌单 / 详情、`track.playUrl` 播放、登录后喜欢与收藏到自建歌单）；网易云与 QQ 歌曲均支持喜欢/取消喜欢、收藏到歌单、加入当前播放列表与下一首播放（队列严格按平台隔离）；歌词、私人 FM、每日推荐、Last.fm Scrobble、外观与快捷键、Touch Bar（仅 macOS）/ 托盘。
 - 仓库：`https://github.com/KBDZequalsCK/YepMusicPlayer`，分支 `master`。
+- **核心卖点功能：QQ 音乐“看广告免费听”权益曲目播放（2026-12-29 用户真机实测确认）** —— 用户在**手机 QQ 音乐 App** 看完“看广告免费听”福利广告领取权益后，本播放器登录**同一 QQ 账号**即可播放原本需要付费的歌曲。实现路径：`track.playUrl` 已登录分支走持久会话 `CgiGetVkey`（`comm.uin` 真实 uin + 持久 Cookie `qm_keyst`/`qqmusic_key`），QQ 官方接口自动返回账号已获免费听权益曲目的播放地址，无需额外参数、无需在本机看广告；未登录/无权益曲仍按 `NO_PLAY_URL` 处理，付费曲无音源 toast 已同步提示会员或手机看广告领免费听两条路径。写文档/宣传时按“官方 App 看广告得权益、本播放器复用账号权益”表述，不要写成“本播放器内嵌看广告插件”。
 
 ## macOS 本机环境与命令（2026-12-27 原 Mac 实测）
 
 - 本机：macOS x86_64（Intel），`node v22.20.0`、`npm 10.9.3`，没有全局 `yarn`；日常用 `npm run ...`。`.nvmrc` 为 14，`package.json engines` 为 `14 || 16`（README 同），但 Node 22 已验证可跑测试、lint 和打包。
 - Node 22 下 webpack 4 构建需要：`NODE_OPTIONS=--openssl-legacy-provider`。
-- 测试（当前 18 个文件 / 156 条；原 Mac 在改动前实测 151 通过；本次 Windows 恢复与 QQ 游客浏览后在 Windows 上 156 全过）：
+- 测试（当前 23 个文件 / 217 条；2026-12-29 加入 QQ 喜欢/收藏、双平台队列/交互、按钮可读性与页面缓存提速测试后，macOS Intel 本机 Node 22 实测 217 全过）：
   `node --experimental-vm-modules --test tests/*.test.mjs`
 - Lint：`npm run lint`（0 error，7 条既有 warning 为基线）。
 - 打包 macOS：`NODE_OPTIONS=--openssl-legacy-provider npm run electron:build-mac`
   - npm 10 若在生产依赖安装阶段因旧 ESLint peer 依赖报 `ERESOLVE`，使用 `npm_config_legacy_peer_deps=true NODE_OPTIONS=--openssl-legacy-provider npm run electron:build-mac`（2026-12-27 实测三套架构通过）。
-  - 约 3–4 分钟；按 `vue.config.js` 配置生成 x64、arm64、universal 三套 `.app` + `.dmg`，输出在 `dist_electron/`，共约 1.1GB。
+  - `vue.config.js` 当前 `arch: ['x64']`（2026-12-28 起只给本机 Intel 用），只生成 x64 的 `dist_electron/mac/YepMusicPlayer.app` 和 `*-x64.dmg`，不再默认产出 arm64 / universal；需要多架构时临时改回 `arch` 配置。改前打三套架构约 3–4 分钟、共约 1.1GB（2026-12-29 本机实测单 x64 打包约 1–2 分钟、DMG 约 87MB）。
 - Web 构建：`npm run build`（输出 `dist/`）。
 - Electron 开发：`npm run electron:serve`（dev server 端口取 `.env` 的 `DEV_SERVER_PORT`，`.env.example` 为 `20201`）。
 - 独立启动网易云 API：`npm run netease_api:run`。
@@ -34,11 +35,11 @@
   - `sharp@0.29.3`（仅 `icon-gen` 图标工具依赖）：`SHARP_DIST_BASE_URL=https://cdn.npmmirror.com/binaries/sharp-libvips/v8.11.3/`；预编译包从 `https://cdn.npmmirror.com/binaries/sharp/v0.29.3/sharp-v0.29.3-napi-v5-win32-x64.tar.gz` 下载。
   - `yarn.lock` 里两个 GitHub tarball（`discord-rpc`、`register-scheme`）在本机通过 `api.github.com` 下载后临时改为本地 `file:` 路径安装；**`yarn.lock` 已还原，仓库中没有改动锁文件**。正常网络环境直接用原 `yarn.lock` 即可。
 - 测试：18 个文件 / 156 条在 Node 22 下 **156 全过**（`tests/provider-session-p1.test.mjs` 的 POSIX `0700/0600` 权限断言仅在非 Windows 校验，NTFS 下 QQ 会话读写、原子 rename、Cookie 持久化测试全部实际运行并通过）。Lint 0 error / 7 条基线 warning；改动文件 `prettier --check` 通过。
-- QQ 未登录浏览打包 E2E 实测（Windows 打包程序 + CDP）：从网易云首页原地切到未登录 QQ 渲染 10 个 QQ 推荐歌单、发现页 12 个、推荐歌单详情 511 首全量渲染（首曲《江南》）、QQ 搜索“林俊杰”50 条（`共 1001 首`）；`?source=netease` 直达被拦截 `providerMismatch`、`/new-album` 拦截 `providerUnsupported`；浏览期间渲染进程发往网易云 API 代理 / `10754` / `music.163.com` 的请求为 0（QQ 数据由主进程请求 QQ 服务器）；切回网易云首页正常恢复；全程 0 未捕获异常。macOS 端 156 条测试与打包需在 Mac 或 CI 上复跑确认。
+- QQ 未登录浏览打包 E2E 实测（Windows 打包程序 + CDP）：从网易云首页原地切到未登录 QQ 渲染 10 个 QQ 推荐歌单、发现页 12 个、推荐歌单详情 511 首全量渲染（首曲《江南》）、QQ 搜索“林俊杰”50 条（`共 1001 首`）；`?source=netease` 直达被拦截 `providerMismatch`、`/new-album` 拦截 `providerUnsupported`；浏览期间渲染进程发往网易云 API 代理 / `10754` / `music.163.com` 的请求为 0（QQ 数据由主进程请求 QQ 服务器）；切回网易云首页正常恢复；全程 0 未捕获异常。macOS 端最新 217 条测试已于 2026-12-29 在本机复跑通过（lint 同为 0 error / 7 条基线 warning）。
 - 打包 Windows：`node node_modules\@vue\cli-service\bin\vue-cli-service.js electron:build -p never -w`（等价 `yarn electron:build-win`）实测通过，产出 `dist_electron/YepMusicPlayer Setup 0.4.11.exe`（NSIS）和 `dist_electron/YepMusicPlayer 0.4.11.exe`（portable），以及直启目录 `dist_electron/win-unpacked/YepMusicPlayer.exe`。
 - 真机运行实测（先删除 `%TEMP%/anonymous_token` 模拟全新机器）：主窗口标题 `YepMusicPlayer`，自定义标题栏渲染 3 个 `codicon` 按钮且最小化 / 最大化 / 还原点击后系统窗口状态均实际改变；`27232` 与 `10754` 均监听；`/providers/health` 返回 `ok:true`；`/api/banner`、`/api/personalized`、`/api/search/suggest` 返回 `code=200`；首页正常加载真实歌单；渲染进程 0 未捕获异常。
 - Husky `pre-commit` 在本机便携 Node 22 环境下会因钩子内 `npm`/`yarn` 调用报 engine 不匹配而中断；提交前已手动跑 `node node_modules/prettier/bin-prettier.js --check <改动文件>` 核验通过，提交时用 `git commit --no-verify` 跳过钩子。
-- 已知 `master` 原有滞后（非本次引入）：`scripts/provider-smoke.mjs` 的 `action 白名单无 track.playUrl` 检查失败（70 PASS / 1 FAIL）——代码中 `types.js` 白名单、`qq/index.js`、`qq/api.js` 已实现 `track.playUrl`，`provider-session-p1.test.mjs` 和 QQ 播放相关测试也确认启用，但该 smoke 脚本与旧文档表述未同步，本次未改产品逻辑与该脚本。
+- `scripts/provider-smoke.mjs` 的白名单断言已于 2026-12-29 同步当前 `track.playUrl` 与 QQ 喜欢/收藏 action，本机实测 `node scripts/provider-smoke.mjs` 为 **71 PASS / 0 FAIL**，`node scripts/check-redaction.mjs` PASS。
 
 ## 关键路径与运行时事实
 
@@ -75,6 +76,13 @@
     - **QQ 搜索协议硬事实（已实测）**：`musicu.fcg` 的 `DoSearchForQQMusicDesktop` 匿名一律被上游过滤（`sum=0, is_filter=-2`），官方 `y.qq.com` 前端本身也有 `if (!isLogin()) openLogin()`；老 `soso` CGI 已下线返回 500。现 `search.tracks` 统一走 PC 客户端签名协议：`musics.fcg?sign=` + `zzcSign`（SHA-1 + 索引取位 + 异或 Base64 的纯函数，参考开源洛雪音乐 `lx-music-desktop` 算法），`comm` 为 `ct:'19', cv:'2151'` 等 PC 字段，顶层键直接用模块名 `music.search.SearchCgiService`，`param` 含 `grp:1`、`remoteplace:'txt.newclient.top'`、`searchid`（32 位大写 hex + 5 位随机数）。响应块解析顺序 `raw[SEARCH_KEY] || raw.req_0 || raw.req`，总数优先取 `data.meta.sum`。已登录 `comm.uin` 填真实 `uin`。临时网络/上游错误有界自动重试（最多 3 次，每次新 `searchid`/`sign`，间隔取 `options.retryDelay` 默认 250ms；`RATE_LIMITED` / HTTP 403、429 立即失败不重试）。游客态普通播放地址 `CgiGetVkey` 对 VIP 曲目返回空 `purl`（抛 `NO_PLAY_URL`），对非 VIP 免费曲目可返回有效 `purl`（由 `track.playUrl` 的游客分支提供）。
     - **顶部搜索输入框（`Navbar.vue` `doSearch`）**：中文输入法组合期间（`isComposing` / `keyCode === 229` / `Process` / `Unidentified`）的 Enter 用于候选字上屏，**禁止触发搜索**（否则 `v-model` 未更新导致拿空词直接 return，汉字上屏后却不搜索——网易云与 QQ 共用此框，曾表现为两平台搜索都没反应）；组合结束后回车或点击放大镜图标（`@click.native="doSearch"`）才触发搜索，关键词先 `trim()`，空词/同词不重复跳转。
     - 视图：`home.vue` / `explore.vue` 有 `watch.isQQ`（修复在网易云首页原地切到未登录 QQ 时路径同为 `/` 不触发 `activated` 的问题）；`playlist.list` 返回 `NOT_LOGGED_IN` 时展示 `/login/qq` 扫码提示链接，不遮挡上方 QQ 公开歌单。
+  - **双平台歌曲交互契约（2026-12-29 需求变更，覆盖旧 P1“QQ 列表无右键/禁收藏/纯只读”条款）**：网易云与 QQ 歌曲都支持喜欢/取消喜欢、收藏（添加）到歌单、加入当前播放列表与下一首播放：
+    - QQ 新增 4 个 P1 action（`types.js` 白名单 + `qq/index.js` `ACTIONS`/`switch` + `capabilities.js` 三处同步）：`track.like`（`{id, like}`）、`track.likeStatus`（`{ids}`，≤100 个 songmid，返回 `{likedIds}`）、`playlist.writable`（无参，分页 `GetPlaylistByUin` 自建歌单、排除 `dirId=201`、返回 `{id, dirId, name, coverImgUrl, trackCount}` 且封面转 `https:`）、`playlist.addTrack`（`{playlistId, id}`，主进程从 `GetPlaylistByUin` 解析并校验自有 `dirId`，拒绝非本人歌单）。
+    - **QQ 写协议硬事实（已用真实账号可逆往返实测入库并回读确认，已还原）**：写模块 `music.musicasset.PlaylistDetailWrite`（喜欢/取消喜欢 `dirId:201` 对应 `AddSonglist`/`DelSonglist`，加歌单 `AddSonglist`），`v_songInfo:[{songId:number, songType:0}]` 要**数字 songid 而非 songmid**；数字 songid 由主进程用 `get_song_detail_yqq` 单曲参数 `{song_mid, song_type:0}` 换 `track_info.id`（**上游批量 `param.songinfo` 参数实测返回 `req_0.code=404` 不可用**；既有 `trackDetail` 仍走旧批量参数属已知未改滞后项）。HTTP 通道必须走 `musics.fcg?sign=`（仓库 8 位索引 `zzcSign`）+ 网页 CSRF comm（`g_tk` 取发往 `u.y.qq.com` Cookie 子集的 `skey || qqmusic_key || qm_keyst`，`g_tk_new_20200303` 取 `qqmusic_key || p_skey || skey || qm_keyst`——注意本机 `p_skey`/`skey` domain 可能是 `graph.qq.com` 不会发给 `u.y.qq.com`，必须按 URL 过滤 `jar.all()` 再算 CSRF；comm 不含 `authst`/`tmeLoginType`），**`JSON.stringify` 后的同一字符串 body 原样发送**（`Content-Type: application/x-www-form-urlencoded;charset=UTF-8`，`Referer`/`Origin` 为 `https://y.qq.com`）。三层码检查：HTTP 401→`SESSION_EXPIRED`、403/429→`RATE_LIMITED`；`code`/`block.code`/`data.retCode` 中 `1000/104400/104401`→`SESSION_EXPIRED`、`2001`→`RATE_LIMITED`、`80092`/`200105` 重复码幂等成功、`retCode` 缺失视为未确认抛 `UPSTREAM_ERROR`。未登录在创建 client 与发 HTTP 前直接抛 `NOT_LOGGED_IN`，绝不写 `qq.json`。
+    - 喜欢状态与动作分流（Vuex `actions.js`）：`liked.qqSongs` 存 QQ songmid（不落 localStorage、不写 `liked.songs`），`likeQQTrack`/`checkQQLikedTracks`/`toggleTrackLike`/`likeCurrentTrack`/`openAddTrackToPlaylist` 按 `track.source` 分流；底部播放栏红心（`Player.vue`）与歌词页红心（`lyrics.vue`）和 `like` IPC（菜单/全局快捷键/托盘/Touch Bar，`ipcRenderer.js`）统一 dispatch `likeCurrentTrack`，不再把 QQ songmid 发给网易云 `/like`。网易云 `likeATrack` 已修复不检查响应 `code===200`、被拦截器吞成 `undefined` 仍翻转红心以及原地 `push` 的问题。
+    - 队列方法（`Player.js`）：`addTrackToQueue(trackOrId)` 追加当前队列末尾（QQ 操作 `_qqQueue` 并同步 `_list` 镜像，网易云操作 `_list`；空队列时建立对应来源队列并起播；当前队列与曲目来源不同则拒绝并 toast，禁止跨平台混播）；`addTrackToPlayNext(trackOrId, playNow)` 对 QQ 直接插入 `_qqQueue` 的 `_qqCurrent+1`（不再用 QQ 分支不消费的 `_playNextList`）；菜单“下一首播放”必须传 `playNow=false`（曾误传 `true` 变成立即播放），对网易云维持 `_playNextList`（改为新数组整体赋值，触发 `playerProxy` 立即持久化）；历史坏方法 `appendTrack`（`this.list.append`）已改为委托 `addTrackToQueue`。QQ 播放栏/歌词页/菜单进入点用 `$store.dispatch`，不给 `Player.js` 新增 import（会撞 `provider-switch-p1.test.mjs` 的模块表）。
+    - UI 入口：网易云 `TrackList.vue`/`TrackListItem.vue`（`tracklist` 类型也显示行内红心，新增行尾“更多”按钮左键打开右键菜单，菜单含下一首播放与加入当前播放列表；`ModalAddTrackToPlaylist` 兼容 `data.code`/`data.body.code` 且打开时刷新歌单；`ModalNewPlaylist` 修复 `privatePlaylist` 与小写 `afterCreateAddTrackID` 复位两个既有 bug）。QQ 交互全部内聚在 `ReadOnlyTrackList.vue` 内部（右键菜单 + 行内红心/更多按钮，`search.vue`/`playlist.vue`/`next.vue` 模板只绑 `@play` 不变）；QQ 歌单弹窗 `ModalAddTrackToQQPlaylist.vue` 全局挂在 `App.vue`（不加网易云 `isAccountLoggedIn` `v-if`，内嵌登录/过期扫码引导）。
+    - QQ 登录图标：`public/img/logos/qq-music.svg`（512 viewBox 矢量，`rx=128` 圆角底 + 黄圆 + 绿音符）+ 同名 512×512 RGBA 透明 PNG，登录页用 `src="/img/logos/qq-music.svg"` + `.provider-logo`（`72px`、`border-radius:18px`）。
   - 平台切换语义：暂停并清空当前队列、不跨平台混播、不自动回退网易云；退出只清该平台会话。
   - provider 模块顶层禁止 `require('electron')`（纯 Node 冒烟测试要能 import）；新增平台需改 `registry.js` 的静态 require 与 `types.js` 白名单。
 - 有意保留的历史命名，不要“顺手改名”：
@@ -86,6 +94,20 @@
   - Vue 2 模板不能使用可选链 `?.`（acorn 6 解析失败），放到 `<script>` 的 computed / method。
   - 主进程经 webpack 4 打包；新增语法（如 `??`）必须实际跑桌面端打包验证（历史坑，Windows 上跑 `electron:build -w` 或 macOS 上跑 `electron:build-mac`）。
   - ESLint + Prettier；husky pre-commit 跑 `npm run prettier`（只格式化 `src`）；不要顺手格式化无关文件。
+  - 图标按钮显式设 `color`：全局 `button` 重置不设 `color`，原生 `<button>` 默认黑色会被 `SvgIcon` 的 `fill: currentColor` 继承（暗色下爱心/三点变黑看不清）；列表行内爱心与 `more-btn` 必须显式 `color: var(--color-text)`，喜欢态用高对比色（当前两列表红心统一 `#f24957`），三点按钮常驻浅底胶囊且不隐藏。
+  - **页面切换性能与缓存契约（2026-12-29 优化）**：根因包括主动绕过 NCM 缓存、每次 `activated` 清空列表重拉、QQ 歌单串行分页、`getAlbum` 孤儿请求、串行替换特殊歌单详情。
+    - **NCM 自带 2 分钟 apicache 按完整 URL（含 query）缓存**：无 `timestamp` 重复请求实测 3–10ms，带新 `timestamp` 必穿透缓存（~600ms）。读接口默认**不要加 `timestamp`**（已从 `getPlaylistDetail` 默认、`dailyRecommendPlaylist`、`getArtist`、`albumDynamicDetail`、`mvDetail` 及 `user.js` 的读接口移除（**`userLikedSongsIDs`(`/likelist`) 例外保留 `timestamp`**，防旧缓存回滚红心）；`playlist.vue` 普通加载调 `getPlaylistDetail(id)` 不传 `true`）；写接口、`/like`、登录/鉴权保留 `timestamp`；需要强制刷新时显式传参（`getPlaylistDetail(id, true)`、`fetchLikedPlaylist(true)`——新建歌单后已传 `true`）。
+    - `src/api/album.js` `getAlbum` 已删除无条件执行的孤儿 `fetchLatest()`（原先缓存未命中并发请求 2 次）；`src/utils/playList.js` `replaceRecommendResult` 改为 `Promise.all` 并行且用 `getPlaylistDetail(r.id)`（不再 `true` 强制穿透）。
+    - **QQ provider 缓存放在组件实例内而非 `api.js`**（避免全局 Map 跨测试污染与撞 `qq-adapter-p1` HTTP 次数断言）；`api.js` `playlistDetail` 第 1 页拿到 `total_song_num` 后剩余页按 `song_num=100`、并发 4 路 worker 拉取（按页下标保序组装、去重；`total` 未知回退原串行到短页），615 首实测从 ~1717ms 降至 ~600–1000ms。
+    - `httpClient.js` 共享 `https.Agent`/`http.Agent` `keepAlive:true`（Electron 13 主进程是 Node 14，默认 Agent 不 keep-alive），`persistCookies` 在 cookie 与磁盘一致时跳过同步写盘 rename。
+    - `playlist` 路由已加 `meta.keepAlive:true`（`<router-view>` 无 `:key`，按组件类型只缓存 1 个实例）。**`playlist.vue` `handleSourceChange` 必须先判 `this.$route.name` 为 `playlist`/`likedSongs` 再 `resetQQ()`**：keepAlive 离场后 `$route.query.source` 变化仍会触发 watcher，曾先清空 `qqTracks` 再判断 `!lifecycleActive` 且冗余 watcher 提前递增 `generation` 作废 `nextTick` 加载，导致缓存丢失/返回重拉/漏加载（已改为用 `lastRouteKey` 去重并在确认重拉时才递增 `generation`，加回归测试）。`ReadOnlyTrackList`/`ReadOnlyPlaylistGrid` 只在 `loading && 列表为空` 时显示加载占位，有数据时继续显示原列表。
+    - 各页 QQ `activated` 走 `ensureQQData()`：同一对象 30s 内已成功加载且无错误则直接复用不重拉；否则后台刷新（`playlist.vue`/`library.vue` 同对象刷新不清空已有 `qqTracks`/`qqPlaylists`）。`explore.vue` 的 `beforeRouteUpdate` QQ 分支在目标数据已有时只切 `activeCategory` 本地渲染、零网络请求；`home.vue`/`explore.vue` `loadQQData` 推荐歌单与我的歌单各自独立 `.then` 更新，不再被较慢的 `playlist.recommend`（~600ms）拖住我的歌单。
+    - **启动/切歌红心及时同步（2026-12-29 修复重启后长时间空心）**：`Player.js` `_syncCurrentTrackLikeStatus()` 在 `_init` 结束后的微任务里（无论 `_enabled`/`autoplay`，含暂停态重启）以及 `playQQTrack`/`_playQQQueueIndex`/`_replaceCurrentTrack`/`_replaceCurrentTrackAudio` 设置当前曲时调用。**TDZ 硬约束**：`store/index.js` 在第 57 行 `export default` 前 `new Player()`，故 `_init` 同步阶段严禁触碰 `store` import（`_initializing` 守卫 + `_init` 末尾微任务延迟首次同步，曾因此抛出 `Cannot access 'store' before initialization` 导致整个 Vue 无法挂载，已有循环图 TDZ 回归测试）。QQ 按非枚举 `_qqLikeSyncingId` 在途去重 dispatch `checkQQLikedTracks([String(id)])`（原先只在 `_playAudioSource` 的 `if (autoplay)` 里同步，暂停态重启永远不拉导致红心一直空心）；网易云当 `liked.songs` 为空时按非枚举 `_ncmLikedSyncing` 去重 dispatch `fetchLikedSongs`（不依赖 `App.vue` `activeSource==='netease'` 的首屏 fetch）。同步标志位均 `enumerable:false` 不写入 localStorage。收到喜欢状态后 `updateLikedXXX` 已同步原生托盘/Touch Bar 红心。
+    - **底部播放条封面点击契约（2026-12-29 需求变更）**：`Player.vue` 封面 `AppImage` 加 `class="player-cover"` + `@click.native.stop="onCoverClick"`（`onCoverClick` 为空方法），删除 `goToAlbum` 与跳转绑定，`.playing img` 为 `cursor: default`；`handleClick` 也忽略 `.player-cover` 内点击——点封面既不跳专辑也不切换全屏歌词（保留点播放条其他非交互空白处切换歌词的原行为）。
+
+    - **红心防回滚/防乱序（2026-12-29 修复，切页爱心“来回变”的根因修复）**：根因不是播放条 DOM 重渲染（`MutationObserver` 证实 liked 布尔不变时 `.like-button` 内 0 次 DOM 变更），而是 ①早于 `likeQQTrack` 发起的 `checkQQLikedTracks` 旧快照晚到覆盖刚喜欢结果；②`likeATrack` 后 `library.vue` `activated` 触发 `fetchLikedSongs` 拉到 NCM 2 分钟旧缓存 `/likelist`（或旧在途响应）把刚喜欢的歌抹掉。修复：`actions.js` 按 `state` WeakMap 隔离 `likeWriteFences`（`likeQQTrack`/`likeATrack` 发起时分配写序号 `fence.qq`/`fence.ncm`），`mergeLikedWithLocalWrites` 合并时写序号 `>= startSeq` 的曲目一律以本地最新状态为准；同曲旧写响应若已被新写取代（`fence.get(id) !== mySeq`）直接忽略；数组成员无变化（`hasSameMembers`）时不 commit 新数组。`fetchLikedSongs` 改传数字 `state.data.user.userId`（原先误传 `{ uid }` 对象），`/likelist` 保留 `timestamp` 绕过缓存。
+
+    - `search.vue` 保持原 `needsReload`（在途/往返补拉）与 generation 语义不变（`search-qq-p1` 测试锁定），仅 `getData` 在“已有当前关键词结果”时不再设 `show=false`（后台用 NCM 缓存秒回并原位更新）。
   - 界面与文档使用中文。
 
 ## 文档地图
@@ -99,11 +121,13 @@
 
 ## 构建 / 发布注意
 
-- `dist/`、`dist_electron/` 均在 `.gitignore`；macOS 可运行 app 在 `dist_electron/mac/YepMusicPlayer.app`、dmg 在 `dist_electron/*.dmg`；Windows 直启 exe 在 `dist_electron/win-unpacked/YepMusicPlayer.exe`，安装版 / 便携版在 `dist_electron/*.exe`。删除 `dist_electron` 后需重新打包才能得到。
-- 重新打包不碰用户数据（macOS `~/Library/Application Support/yepmusicplayer`，Windows `%APPDATA%\yepmusicplayer`）。注意 NSIS 配置含 `deleteAppDataOnUninstall: true`，卸载 NSIS 安装版可能清除对应应用数据目录。
+- `dist/`、`dist_electron/` 均在 `.gitignore`；macOS 可运行 app 在 `dist_electron/mac/YepMusicPlayer.app`、dmg 在 `dist_electron/*.dmg`；Windows 直启 exe 在 `dist_electron/win-unpacked/YepMusicPlayer.exe`，安装版 / 便携版在 `dist_electron/*.exe`。
+- **永远禁止删除 `dist_electron/mac/YepMusicPlayer.app`（包括整个 `dist_electron/mac/` 目录），也不得通过删除整个 `dist_electron/` 把它一并删掉。** 用户硬约定（2026-12-28）：本机日常运行的就是这个 Intel x64 app，且 `/Applications/YepMusicPlayer.app` 是指向它的 macOS 替身，删掉会打断运行并让替身失效。任何清理临时产物 / 旧版本产物的操作只能删除 `dist_electron/` 下除 `mac/` 以外的内容（如 `mac-arm64/`、`mac-universal/`、`win-unpacked/`、`bundled/`、`.icon-icns/`、`*.dmg`、`*.blockmap`、`*.yml`）。
+- 重新打包不碰用户数据（macOS `~/Library/Application Support/yepmusicplayer`，Windows `%APPDATA%\yepmusicplayer`），但会下载 Electron 运行时到缓存（macOS `~/Library/Caches/electron`）。注意 NSIS 配置含 `deleteAppDataOnUninstall: true`，卸载 NSIS 安装版可能清除对应应用数据目录。
 - Windows 平台差异提示：Windows 窗口 `frame: false` 配自定义 `Win32Titlebar.vue`（位于 `Navbar.vue` 内）。在 `lastfmCallback` 路由 `Navbar` 被 `v-show` 隐藏时，或歌词全屏遮罩（`z-index: 200`）打开时，标题栏会暂时不可见——这是上游原有的布局方式，此时仍可用系统托盘右键菜单、歌词页收起按钮或 `Alt+F4` 操作窗口；未实测 Windows 物理安装到系统目录的完整 UAC 安装流程。
 - GitHub Release `v0.4.11`：x64、arm64、universal 三套 DMG 均已用 Touch Bar 时序修复构建覆盖；`v0.4.11` tag 已强制移动到 `3939180`（2026-12-27），远端 SHA-256 与本地最终构建一致。
-- `.github/workflows/build.yaml`：push 到 `master` 或 `v*` tag 会触发 GitHub Actions `Release`，matrix 包含 `macos-26-intel`、`windows-latest`、`ubuntu-22.04`（macOS 保留 `macos-26-intel` 以避免 `macos-latest` arm64 池排队超时）；tag 触发时 `release: true`，可能向该 tag 的 Release 上传 / 覆盖资产。push 前先确认影响。
+- **应用图标网格约定（2026-12-29 修正）**：macOS 启动台 / Dock 的图标大小由画布留白决定，图形撑满画布会比别的应用大。源文件 `build/icons/icon.svg` 必须按 Apple 标准网格绘制——1024×1024 画布内白色圆角块占 **824×824**（四边留白 100px、圆角半径 185），与系统图标 / 网易云音乐 / QQ 音乐同尺寸；改图时不要改回 864×864 那种撑满画布的画法。产物链路：`build/icons/icon.svg` → sharp 渲染 `build/icons/icon.png` → `npm run electron:buildicon`（electron-icon-builder，`--output=build --flatten`）生成 `build/icons/` 下各尺寸 PNG + `icon.icns` + `icon.ico`；mac 打包未显式配 `mac.icon`，由 app-builder 在 `--root build` 下自动搜到 `build/icons/icon.png` 生成 icns，Windows 用 `build/icons/icon.ico`，Linux 用 `build/icons` 目录（`vue.config.js` `linux.icon`，**原先写的 `./build/icon.icns` 不存在，会退回 Electron 默认图标，已修正**）。应用内 logo `public/img/logos/yepmusicplayer.png` 同样由该 SVG 按 512×512 渲染，保持 0.805 可见占比。
+- `.github/workflows/build.yaml`：push 到 `master` 或 `v*` tag 会触发 GitHub Actions `Release`，matrix 包含 `macos-26-intel`、`windows-latest`、`ubuntu-22.04`（macOS 保留 `macos-26-intel` 以避免 `macos-latest` arm64 池排队超时）；tag 触发时 `release: true`，可能向该 tag 的 Release 上传 / 覆盖资产。macOS 构建 arch 跟随 `vue.config.js`（当前仅 `x64`），对应 macOS `upload-artifact` 路径已改为 `dist_electron/*-x64.dmg`（Windows / Linux 分别上传 `*Setup*.exe` / `*.AppImage`）。push 前先确认影响。
 - 提交信息风格：简短英文祈使句（如 `Fix userData path to yepmusicplayer`）。
 
 ## 改动前 / 完成前检查
