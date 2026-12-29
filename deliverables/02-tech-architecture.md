@@ -731,7 +731,7 @@ ProviderSession =
 
 ### G.9 歌曲列表 UI 与异步边界（2026-12-29 修订）
 
-- QQ 歌曲列表沿用 `ReadOnlyTrackList` 组件名（文件名不变），自 2026-12-29 起**在组件内部**提供行内喜欢红心、“更多”按钮与右键菜单（播放、下一首播放、加入当前播放列表、喜欢/取消喜欢、添加到歌单），各页面模板继续只绑定 `@play`；QQ 歌单网格 `ReadOnlyPlaylistGrid` 保持只读导航。QQ 歌曲列表仍不直接复用网易云 `TrackList`/`Cover`（避免 `music.163.com` 链接与 `$parent` 网易云逻辑耦合）。歌手与专辑在列表内为纯文本。
+- QQ 歌曲列表沿用 `ReadOnlyTrackList` 组件名（文件名不变），自 2026-12-29 起**在组件内部**提供行内喜欢红心、“更多”按钮与右键菜单（播放、下一首播放、加入当前播放列表、喜欢/取消喜欢、添加到歌单），各页面模板继续只绑定 `@play`；QQ 歌单网格 `ReadOnlyPlaylistGrid` 保持只读导航。QQ 歌曲列表仍不直接复用网易云 `TrackList`/`Cover`（避免 `music.163.com` 链接与 `$parent` 网易云逻辑耦合）。自 2026-12-29 起，QQ 列表内的歌手名与专辑名不再是无跳转纯文本：分别跳到 QQ 专属路由 `/qq/artist/:id` 与 `/qq/album/:id`（`meta.provider='qq'`，非 QQ 平台直达判 `providerMismatch`），详情数据只走 QQ provider 的 `artist.detail`/`album.detail`，绝不把 QQ mid 传进网易云 API 或 Dexie 数字 key。
 - QQ 曲目的喜欢与收藏到歌单只走 QQ provider 的 `track.like`/`playlist.addTrack`（`invokeProvider('qq', ...)`），绝不调用网易云 `/like`、`/playlist/tracks` 或把 QQ songmid 写入 `liked.songs`；QQ 喜欢集合存于 `state.liked.qqSongs`（songmid 字符串数组，不落 localStorage）。QQ 收藏歌单弹窗为独立的全局 `ModalAddTrackToQQPlaylist`（挂于 `App.vue`），未登录/过期在弹窗内展示 `/login/qq` 扫码引导。
 - 本地队列由 `Player.js` 统一按来源分流：`addTrackToQueue` 追加当前队列末尾、`addTrackToPlayNext` 下一首播放；QQ 操作 `_qqQueue`（插入当前下标后一位）并同步 `_list` 镜像，网易云操作 `_list`/`_playNextList`；**严禁把网易云曲目放进 QQ 队列或把 QQ 曲目放进网易云 `_list`**，来源冲突时拒绝并 toast。网易云与 QQ 播放器栏、歌词页红心/加歌单以及系统 `like` IPC 均按当前曲来源分流。
 - QQ AppImage 显式 `source='qq'`、`size=0`（包括 QQ 歌单选择弹窗封面）；不得给 QQ 图片追加网易云 `param` 或臆造尺寸参数。
