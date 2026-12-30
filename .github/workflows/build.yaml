@@ -11,6 +11,10 @@ on:
       - v*
   workflow_dispatch:
 
+# 仓库默认 GITHUB_TOKEN 权限为 read（GitHub 新仓库默认），发 Release 需要显式声明写权限
+permissions:
+  contents: write
+
 jobs:
   release:
     runs-on: ${{ matrix.os }}
@@ -18,6 +22,8 @@ jobs:
       SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.snapcraft_token }}
 
     strategy:
+      # 单平台发布失败不连带取消其他平台
+      fail-fast: false
       matrix:
         # macOS 固定用 Intel runner，避免 macos-latest (arm64) 排队超时
         os: [macos-26-intel, windows-latest, ubuntu-22.04]
