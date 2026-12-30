@@ -422,7 +422,13 @@ test('ReadOnlyTrackList / ReadOnlyPlaylistGrid：有数据时 loading=true 仍�
   };
 
   const trackOpts = loadSimple('src/components/ReadOnlyTrackList.vue', {
-    AppImage: AppImageStub,
+    TrackRow: {
+      name: 'TrackRow',
+      props: ['track'],
+      render(h) {
+        return h('div', { class: 'track' }, this.track ? this.track.name : '');
+      },
+    },
     ContextMenu: ContextMenuStub,
   });
   const renderTrack = new Vue({
@@ -457,11 +463,23 @@ test('ReadOnlyTrackList / ReadOnlyPlaylistGrid：有数据时 loading=true 仍�
       (vnode.componentOptions?.children || []).map(collectText).join(' ')
     );
   };
-  const trackHtml = collectText(renderTrack._render());
-  assert.ok(
-    trackHtml.includes('已在屏曲目'),
+  const topHtml = collectText(renderTrack._render());
+  // 曲目渲染在共享的 TrackRow 组件里：检查行组件收到的曲目数据
+  const renderedNames = [];
+  (function collect(vnode) {
+    if (!vnode) return;
+    if (vnode.componentOptions && vnode.componentOptions.tag === 'TrackRow') {
+      renderedNames.push(vnode.componentOptions.propsData.track.name);
+    }
+    (vnode.children || []).forEach(collect);
+  })(renderTrack._render());
+  assert.deepEqual(
+    renderedNames,
+    ['已在屏曲目'],
     '有曲目时不应被 loading 占位替换'
   );
+  assert.ok(!topHtml.includes('加载中...'), '有曲目时不应显示整片加载中');
+  const trackHtml = topHtml;
   assert.ok(!trackHtml.includes('加载中...'), '有曲目时不应显示整片加载中');
   renderTrack.$destroy();
 

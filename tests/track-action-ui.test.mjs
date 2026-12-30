@@ -142,17 +142,22 @@ function qqTrack(id = 'qqMid001') {
 
 test('ReadOnlyTrackList：模板含红心/更多按钮与右键菜单（含下一首、加入当前播放列表、喜欢、收藏歌单）', async () => {
   const ContextMenu = stubComponent('ContextMenu');
-  const AppImage = stubComponent('AppImage', [
-    'src',
-    'size',
-    'source',
-    'alt',
-    'fallback',
-  ]);
+  // 行组件由共享的 TrackRow 提供：桩件渲染出双击/右键/喜欢事件，模拟真实行交互
+  const TrackRow = {
+    name: 'TrackRow',
+    props: ['track'],
+    render(h) {
+      return h(
+        'div',
+        { class: 'track', on: { dblclick: () => {}, contextmenu: () => {} } },
+        [h('button', { class: 'like-btn', on: { click: () => {} } })]
+      );
+    },
+  };
   const { options, source, compiled } = await loadVueScript(
     'src/components/ReadOnlyTrackList.vue',
     {
-      '@/components/AppImage.vue': { default: AppImage },
+      '@/components/TrackRow.vue': { default: TrackRow },
       '@/components/ContextMenu.vue': { default: ContextMenu },
     }
   );
@@ -198,12 +203,11 @@ test('ReadOnlyTrackList：模板含红心/更多按钮与右键菜单（含下�
     dispatched.some(d => d[0] === 'checkQQLikedTracks'),
     '列表挂载/更新时批量查询可见 QQ 曲目喜欢状态'
   );
-  assert.equal(
-    result.nodes.filter(
-      n => n.tag === 'div' && n.data?.staticClass === 'readonly-track'
-    ).length,
-    2
+  assert.ok(
+    result.components.includes('TrackRow'),
+    '列表行由共享的 TrackRow 渲染'
   );
+  assert.equal(result.components.filter(name => name === 'TrackRow').length, 2);
   vmInstance.$destroy();
 
   // 方法行为验证
@@ -312,16 +316,11 @@ test('TrackList（网易云）：右键菜单含下一首播放与加入当前�
 });
 
 test('TrackListItem：tracklist 搜索/歌手列表也显示行内红心，并提供更多操作按钮打开菜单', async () => {
-  const { options, source } = await loadVueScript(
-    'src/components/TrackListItem.vue',
-    {
-      vuex: { mapState: () => ({}) },
-      lodash: { isNil: v => v === null || v === undefined },
-      '@/components/ArtistsInLine.vue': { default: {} },
-      '@/components/ExplicitSymbol.vue': { default: {} },
-      '@/components/AppImage.vue': { default: {} },
-    }
-  );
+  const { options } = await loadVueScript('src/components/TrackListItem.vue', {
+    lodash: { isNil: v => v === null || v === undefined },
+    '@/components/TrackRow.vue': { default: { name: 'TrackRow' } },
+  });
+  const rowSource = await sourceOf('src/components/TrackRow.vue');
   assert.equal(
     options.computed.showLikeButton.call({ type: 'tracklist' }),
     true
@@ -334,8 +333,8 @@ test('TrackListItem：tracklist 搜索/歌手列表也显示行内红心，并�
     options.computed.showLikeButton.call({ type: 'cloudDisk' }),
     false
   );
-  assert.match(source, /icon-class="more"/);
-  assert.match(source, /openMenu/);
+  assert.match(rowSource, /icon-class="more"/);
+  assert.match(rowSource, /openMenu/);
 
   const parentCalls = [];
   const parent = {
@@ -768,28 +767,20 @@ test('QQ 登录图标：矢量 SVG + 512×512 RGBA 透明 PNG，登录页带圆�
 });
 
 test('列表行内爱心与三点图标在暗色/浅色下高可读：显式主题文字色、喜欢态高对比色、三点常显不隐藏', async () => {
-  const qqSource = await sourceOf('src/components/ReadOnlyTrackList.vue');
-  const qqSfc = compiler.parseComponent(qqSource);
-  const qqStyle = qqSfc.styles.map(s => s.content).join('\n');
-  assert.match(
-    qqStyle,
-    /\.action-btn\s*\{[^}]*color:\s*var\(--color-text\)/,
-    'QQ action-btn 必须显式设置 color: var(--color-text)，避免原生 button 默认黑色传给 currentColor'
-  );
-  assert.match(
-    qqStyle,
-    /\.like-btn\.liked\s*\{[^}]*color:\s*#[0-9a-fA-F]{6}/,
-    'QQ 喜欢态应有高对比爱心颜色而非暗蓝'
-  );
-  assert.match(
-    qqStyle,
-    /\.action-btn\s*\{[^}]*opacity:\s*(0\.(8[5-9]|9\d)|1)/,
-    '按钮默认透明度不低于 0.85'
-  );
-
-  const ncmSource = await sourceOf('src/components/TrackListItem.vue');
-  const ncmSfc = compiler.parseComponent(ncmSource);
+  // 行内按钮与样式现在集中在共享的 TrackRow（QQ 与网易云共用同一份样式）
+  const rowSourceText = await sourceOf('src/components/TrackRow.vue');
+  const ncmSfc = compiler.parseComponent(rowSourceText);
   const ncmStyle = ncmSfc.styles.map(s => s.content).join('\n');
+  assert.match(
+    ncmStyle,
+    /\.like-btn[\s\S]{0,200}color:\s*var\(--color-text\)/,
+    'like-btn 必须显式设置 color: var(--color-text)'
+  );
+  assert.match(
+    ncmStyle,
+    /\.like-btn\.liked[\s\S]{0,120}color:\s*#f24957/,
+    '喜欢态应有高对比爱心颜色而非暗蓝'
+  );
   assert.match(
     ncmStyle,
     /\.more-btn[\s\S]{0,120}color:\s*var\(--color-text\)/,

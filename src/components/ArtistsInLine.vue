@@ -2,7 +2,7 @@
   <span class="artist-in-line">
     {{ computedPrefix }}
     <span v-for="(ar, index) in filteredArtists" :key="index">
-      <router-link v-if="ar.id !== 0" :to="`/artist/${ar.id}`">{{
+      <router-link v-if="ar.id !== 0" :to="`/${linkPrefix}artist/${ar.id}`">{{
         ar.name
       }}</router-link>
       <span v-else>{{ ar.name }}</span>
@@ -26,6 +26,11 @@ export default {
       default: '',
     },
     prefix: {
+      type: String,
+      default: '',
+    },
+    // 详情页路由前缀：网易云默认 ''，QQ 传 'qq/'（指向 /qq/artist/:id）
+    linkPrefix: {
       type: String,
       default: '',
     },

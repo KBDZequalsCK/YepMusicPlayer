@@ -41,6 +41,7 @@
         :loading="false"
         :playable="true"
         :show-album="false"
+        list-type="album"
         @play="playTrack"
       />
     </template>

@@ -324,25 +324,24 @@ test('页面与路由：QQ 专辑/歌手页存在，路由带 provider 标记且
   assert.match(router, /'qqAlbum',\s*\n\s*'qqArtist',/);
 });
 
-test('图标尺寸与配色变量：列表新增的 play/volume 图标必须显式尺寸，新页面不得使用未定义变量', async () => {
+test('图标尺寸与配色变量：共享行组件的 play/volume 图标显式尺寸，新页面使用合法变量', async () => {
   const fsPromises = await import('node:fs/promises');
-  const list = await fsPromises.readFile(
-    new URL('../src/components/ReadOnlyTrackList.vue', import.meta.url),
+  const rowSource = await fsPromises.readFile(
+    new URL('../src/components/TrackRow.vue', import.meta.url),
     'utf8'
   );
   // svg-icon 没有全局尺寸规则，不显式给宽高会按 sprite 原始尺寸渲染成巨型图标
-  assert.match(list, /icon-class="play" style="height: 14px; width: 14px"/);
-  assert.match(
-    list,
-    /icon-class="volume"[\s\S]{0,120}style="height: 16px; width: 16px"/
-  );
+  const playIdx = rowSource.indexOf('icon-class="play"');
+  const volIdx = rowSource.indexOf('icon-class="volume"');
+  assert.ok(playIdx > 0 && volIdx > 0, 'TrackRow 应包含 play 与 volume 图标');
+  assert.match(rowSource.slice(playIdx, playIdx + 120), /width: 14px/);
+  assert.match(rowSource.slice(volIdx, volIdx + 120), /width: 16px/);
 
   for (const view of ['src/views/qqAlbum.vue', 'src/views/qqArtist.vue']) {
     const source = await fsPromises.readFile(
-      new URL(`../${view}`, import.meta.url),
+      new URL('../' + view, import.meta.url),
       'utf8'
     );
-    // --color-text-2 在本项目不存在，未定义变量会让文字回落成黑色（深色模式不可读）
     assert.doesNotMatch(source, /--color-text-2/);
     assert.match(source, /color: var\(--color-text\)/);
     assert.match(source, /color: var\(--color-secondary\)/);

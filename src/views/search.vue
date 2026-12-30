@@ -127,6 +127,7 @@
             :loading="qqLoading"
             :total="qqTotal"
             :empty-text="qqEmptyText"
+            list-type="tracklist"
             :playable="true"
             title="双击播放（免费曲目可直接播放，VIP/付费曲目需登录 QQ）"
             @play="playQQTrackInSearch"

@@ -52,30 +52,31 @@ async function loadComponent() {
   return componentModule.namespace.default;
 }
 
-test('TrackListItem 模板可编译，歌单封面不显示链接手势', () => {
+test('TrackListItem 使用共享的 TrackRow 渲染（模板可编译）', async () => {
   assert.deepEqual(COMPILED.errors, []);
-  assert.match(SFC.template.content, /clickable: !isPlaylist/);
-  assert.match(SFC.styles[0].content, /img\.clickable/);
+  assert.match(SFC.template.content, /<TrackRow/);
+  assert.match(SFC.template.content, /link-prefix=""/);
+  const rowSource = await readFile(
+    new URL('../src/components/TrackRow.vue', import.meta.url),
+    'utf8'
+  );
+  const rowSfc = compiler.parseComponent(rowSource);
+  assert.deepEqual(compiler.compile(rowSfc.template.content).errors, []);
+  assert.match(rowSource, /img\.clickable/);
 });
 
-test('歌单封面点击不跳专辑，其它列表保留原导航', async () => {
+test('封面点击统一跳专辑（有专辑 id 时），QQ 与网易云都生效', async () => {
   const component = await loadComponent();
   const routes = [];
   const page = {
-    isPlaylist: true,
-    track: { al: { id: 42 } },
+    album: { id: 42 },
     $router: { push: route => routes.push(route) },
   };
-
-  component.methods.goToAlbum.call(page);
-  assert.deepEqual(routes, []);
-
-  page.isPlaylist = false;
   component.methods.goToAlbum.call(page);
   assert.equal(routes.length, 1);
   assert.equal(routes[0].path, '/album/42');
 
-  page.track.al.id = 0;
+  page.album = { id: 0 };
   component.methods.goToAlbum.call(page);
   assert.equal(routes.length, 1);
 });

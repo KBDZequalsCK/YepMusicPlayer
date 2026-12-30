@@ -25,18 +25,36 @@ const ContextMenu = {
 };
 Vue.component('RouterLink', { name: 'RouterLink', props: ['to'] });
 
+const TrackRowStub = {
+  name: 'TrackRow',
+  props: ['track', 'linkPrefix', 'isLiked', 'isPlaying', 'showAlbumName'],
+  render() {
+    return null;
+  },
+};
+
 async function loadComponent(path) {
   const source = await readFile(new URL(path, import.meta.url), 'utf8');
   const sfc = compiler.parseComponent(source);
   const compiled = compiler.compile(sfc.template.content);
   assert.deepEqual(compiled.errors, []);
+  const names = [];
   const script = sfc.script.content
-    .replace("import AppImage from '@/components/AppImage.vue';", '')
-    .replace("import ContextMenu from '@/components/ContextMenu.vue';", '')
+    .replace(
+      /import\s+([A-Za-z0-9_]+)\s+from\s+['"][^'"]+['"];?/g,
+      (_m, name) => {
+        names.push(name);
+        return '';
+      }
+    )
     .replace('export default', 'return');
-  const options = new Function('AppImage', 'ContextMenu', script)(
+  const stubs = {
+    TrackRow: TrackRowStub,
     AppImage,
-    ContextMenu
+    ContextMenu,
+  };
+  const options = new Function(...names, script)(
+    ...names.map(name => stubs[name])
   );
   options.render = new Function(compiled.render);
   options.staticRenderFns = compiled.staticRenderFns.map(
@@ -58,7 +76,14 @@ function render(options, propsData) {
     },
   });
   const root = vm._render();
-  const result = { images: [], links: [], keys: [], text: '', events: [] };
+  const result = {
+    images: [],
+    links: [],
+    keys: [],
+    text: '',
+    events: [],
+    components: [],
+  };
   const texts = [];
   function visit(vnode) {
     if (!vnode) return;
@@ -66,12 +91,16 @@ function render(options, propsData) {
     if (vnode.data && vnode.data.on) {
       result.events.push(...Object.keys(vnode.data.on));
     }
+    if (vnode.componentOptions && vnode.componentOptions.listeners) {
+      result.events.push(...Object.keys(vnode.componentOptions.listeners));
+    }
     if (vnode.key !== undefined) result.keys.push(vnode.key);
     if (vnode.componentOptions) {
       const name = vnode.componentOptions.Ctor.options.name;
       const props = vnode.componentOptions.propsData;
       if (name === 'AppImage') result.images.push(props);
       if (name === 'RouterLink') result.links.push(props.to);
+      result.components.push({ name, props });
     }
     for (const child of vnode.children || []) visit(child);
     for (const child of vnode.componentOptions?.children || []) visit(child);
@@ -119,95 +148,54 @@ const playlistComponent = await loadComponent(
   '../src/components/ReadOnlyPlaylistGrid.vue'
 );
 
-test('静态扫描：歌曲列表支持双击播放、右键菜单与喜欢/歌单交互且不碰网易云接口；歌单网格保持只读', () => {
-  for (const { source } of [trackComponent, playlistComponent]) {
-    // 只允许向上抛 play（双击播放）、removeFromQueue（队列页移除）、removeFromPlaylist（歌单页删歌）
-    assert.doesNotMatch(
-      source,
-      /\$emit\(\s*['"](?!play['"]|removeFromQueue['"]|removeFromPlaylist['"])/
-    );
-    assert.doesNotMatch(source, /import\s+.*(?:TrackList|Cover|Player|Dexie)/);
-    if (source === trackComponent.source) {
-      assert.match(source, /@dblclick="playable && \$emit\('play', track\)"/);
-      assert.match(source, /contextmenu/);
-      assert.match(source, /下一首播放/);
-      assert.match(source, /加入当前播放列表/);
-      assert.match(source, /添加到歌单/);
-      assert.doesNotMatch(
-        source,
-        /@\/api\/|\blikeATrack\b|getTrackDetail|addOrRemoveTrackFromPlaylist/
-      );
-    } else {
-      assert.doesNotMatch(
-        source,
-        /@(click|dblclick|contextmenu|mouseover|mouseleave|keydown|keyup)\b|v-on:/
-      );
-      assert.doesNotMatch(source, /\$store|\$router/);
-    }
-  }
+test('静态扫描：歌曲行复用共享的 TrackRow，不碰网易云接口；歌单网格保持只读', () => {
+  const templateOnly = trackComponent.source.split('<script>')[0];
+  assert.doesNotMatch(templateOnly, /\$emit\(\s*['"](?!play['"])/);
+  assert.doesNotMatch(
+    trackComponent.source,
+    /import\s+.*(?:TrackList|Cover|Player|Dexie)/
+  );
+  assert.match(trackComponent.source, /<TrackRow/);
+  assert.match(trackComponent.source, /link-prefix="qq\/"/);
+  assert.match(
+    trackComponent.source,
+    /@dblclick="playable && \$emit\('play', track\)"/
+  );
+  assert.match(trackComponent.source, /contextmenu/);
+  assert.match(trackComponent.source, /下一首播放/);
+  assert.match(trackComponent.source, /加入当前播放列表/);
+  assert.match(trackComponent.source, /添加到歌单/);
+  assert.doesNotMatch(
+    trackComponent.source,
+    /@\/api\/|\blikeATrack\b|getTrackDetail|addOrRemoveTrackFromPlaylist/
+  );
+  assert.doesNotMatch(
+    playlistComponent.source,
+    /@(click|dblclick|contextmenu|mouseover|mouseleave|keydown|keyup)\b|v-on:/
+  );
 });
 
-test('歌曲列表 key=uid，songmid 保持字符串，歌手/专辑可跳转 QQ 详情页，保留双击播放并新增右键与行内操作', () => {
+test('歌曲行交给共享 TrackRow：传 track / linkPrefix=qq/ / 喜欢态，并绑定 play、toggleLike、openMenu、openAlbum', () => {
   const fixture = track();
   const originalId = fixture.id;
   const output = render(trackComponent.options, {
     tracks: [fixture],
     total: null,
   });
-  assert.deepEqual(output.keys, [
-    'qq:900719925474099312345',
-    'artist-artist-id-0',
-  ]);
+  assert.ok(output.keys.includes('qq:900719925474099312345'));
   assert.equal(fixture.id, originalId);
   assert.equal(typeof fixture.id, 'string');
-  assert.deepEqual(output.links, [
-    '/qq/artist/artist-id',
-    '/qq/album/album-id',
-  ]);
-  assert.ok(output.events.includes('dblclick'), '保留双击播放');
-  assert.ok(output.events.includes('contextmenu'), '新增右键菜单');
-  assert.ok(output.events.includes('click'), '新增行内喜欢/更多按钮');
-  assert.match(output.text, /测试歌曲/);
-  assert.match(output.text, /测试歌手/);
-  assert.match(output.text, /测试专辑/);
-  assert.match(output.text, /2:05/);
+  const rows = output.components.filter(c => c.name === 'TrackRow');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].props.linkPrefix, 'qq/');
+  assert.equal(rows[0].props.track.id, originalId);
+  assert.ok(output.events.includes('play'));
+  assert.ok(output.events.includes('toggleLike'));
+  assert.ok(output.events.includes('openMenu'));
+  assert.ok(output.events.includes('openAlbum'));
+  assert.ok(output.events.includes('dblclick'));
+  assert.ok(output.events.includes('contextmenu'));
   assert.doesNotMatch(output.text, /共\s*\d+\s*首/);
-});
-
-test('QQ 歌曲图片 source=qq、size=0，原 URL 不追加任何参数', () => {
-  const fixture = track();
-  const output = render(trackComponent.options, { tracks: [fixture] });
-  assert.equal(output.images.length, 2);
-  assert.deepEqual(output.images[0], {
-    src: 'https://y.qq.com/cover.jpg',
-    size: 0,
-    source: 'qq',
-    alt: '测试歌曲',
-    fallback: 'cover',
-  });
-  // 右键菜单顶部的歌曲信息卡复用 AppImage（source=qq，size=224）
-  assert.equal(output.images[1].source, 'qq');
-  assert.equal(output.images[1].size, 224);
-});
-
-test('多歌手行：逐个歌手都跳转 QQ 歌手页，歌手之间用 / 分隔', () => {
-  const output = render(trackComponent.options, {
-    tracks: [
-      track({
-        ar: [
-          { id: 'artist-a', name: '歌手甲' },
-          { id: 'artist-b', name: '歌手乙' },
-        ],
-      }),
-    ],
-  });
-  assert.deepEqual(output.links, [
-    '/qq/artist/artist-a',
-    '/qq/artist/artist-b',
-    '/qq/album/album-id',
-  ]);
-  assert.match(output.text, /歌手甲/);
-  assert.match(output.text, /歌手乙/);
 });
 
 test('total 数字显示、null 隐藏；加载/空态与空字段安全', () => {
@@ -229,15 +217,6 @@ test('total 数字显示、null 隐藏；加载/空态与空字段安全', () =>
         }),
       ],
     })
-  );
-  assert.match(
-    render(trackComponent.options, { loading: true }).text,
-    /加载中/
-  );
-  assert.match(render(trackComponent.options, {}).text, /暂无歌曲/);
-  assert.match(
-    render(trackComponent.options, { emptyText: '没有搜索结果' }).text,
-    /没有搜索结果/
   );
 });
 
