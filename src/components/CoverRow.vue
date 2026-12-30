@@ -57,6 +57,10 @@ export default {
     columnNumber: { type: Number, default: 5 },
     gap: { type: String, default: '44px 24px' },
     playButtonSize: { type: Number, default: 22 },
+    // 链接前缀：QQ 详情页为 /qq/album/:id、/qq/artist/:id（带结尾斜杠）
+    linkPrefix: { type: String, default: '' },
+    // 链接附带查询参数（QQ 歌单页需要 source=qq）
+    linkQuery: { type: Object, default: null },
   },
   computed: {
     rowStyles() {
@@ -76,9 +80,9 @@ export default {
         return new Date(item.publishTime).getFullYear();
       if (this.subText === 'artist') {
         if (item.artist !== undefined)
-          return `<a href="/artist/${item.artist.id}">${item.artist.name}</a>`;
+          return `<a href="/${this.linkPrefix}artist/${item.artist.id}">${item.artist.name}</a>`;
         if (item.artists !== undefined)
-          return `<a href="/artist/${item.artists[0].id}">${item.artists[0].name}</a>`;
+          return `<a href="/${this.linkPrefix}artist/${item.artists[0].id}">${item.artists[0].name}</a>`;
       }
       if (this.subText === 'albumType+releaseYear') {
         let albumType = item.type;
@@ -100,7 +104,8 @@ export default {
       return this.type === 'album' && (item.mark & 1048576) === 1048576;
     },
     getTitleLink(item) {
-      return `/${this.type}/${item.id}`;
+      const path = `/${this.linkPrefix}${this.type}/${item.id}`;
+      return this.linkQuery ? { path, query: { ...this.linkQuery } } : path;
     },
     getImageUrl(item) {
       // 只返回上游原始地址：不归一化、不拼 param、不用写死的 CDN 默认图。

@@ -118,6 +118,48 @@ export const ACTION_WHITELIST = Object.freeze({
       offset: { type: PARAM_TYPES.NUMBER, min: 0, integer: true },
     },
   },
+  'search.albums': {
+    phase: 'P1',
+    params: {
+      keywords: {
+        type: PARAM_TYPES.STRING,
+        required: true,
+        minLength: 1,
+        maxLength: 100,
+        trim: true,
+      },
+      limit: { type: PARAM_TYPES.NUMBER, min: 1, max: 100, integer: true },
+      offset: { type: PARAM_TYPES.NUMBER, min: 0, integer: true },
+    },
+  },
+  'search.artists': {
+    phase: 'P1',
+    params: {
+      keywords: {
+        type: PARAM_TYPES.STRING,
+        required: true,
+        minLength: 1,
+        maxLength: 100,
+        trim: true,
+      },
+      limit: { type: PARAM_TYPES.NUMBER, min: 1, max: 100, integer: true },
+      offset: { type: PARAM_TYPES.NUMBER, min: 0, integer: true },
+    },
+  },
+  'search.playlists': {
+    phase: 'P1',
+    params: {
+      keywords: {
+        type: PARAM_TYPES.STRING,
+        required: true,
+        minLength: 1,
+        maxLength: 100,
+        trim: true,
+      },
+      limit: { type: PARAM_TYPES.NUMBER, min: 1, max: 100, integer: true },
+      offset: { type: PARAM_TYPES.NUMBER, min: 0, integer: true },
+    },
+  },
   'track.detail': {
     phase: 'P1',
     params: {

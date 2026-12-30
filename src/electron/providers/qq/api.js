@@ -359,6 +359,14 @@ function throwUpstreamWriteCode(rawCode) {
   throw providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 歌单写入请求被拒绝');
 }
 
+// 各搜索分区自带 totalnum，作为 meta.sum 缺失时的兜底
+function sectionTotal(section) {
+  if (!section || typeof section !== 'object') return null;
+  const raw = section.totalnum !== undefined ? section.totalnum : section.total;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
 function moduleData(response, key, optional = false) {
   const block =
     response &&
@@ -812,6 +820,97 @@ export function createQQApi(options = {}) {
     }
   }
 
+  // PC 客户端签名搜索：search_type 决定结果类型（0 单曲 / 1 歌手 / 2 专辑 / 3 歌单 / 4 MV）
+  // 上游签名搜索偶发返回非零业务码，按既有实现做有界重试（每次换新 searchid 与 sign）
+  async function searchRequest(keywords, limit, offset, searchType) {
+    const pageSize = Math.min(Math.max(Number(limit) || 20, 1), 100);
+    const start = Math.max(Number(offset) || 0, 0);
+    const retryDelay = Number.isFinite(options.retryDelay)
+      ? Math.max(options.retryDelay, 0)
+      : 250;
+    const maxAttempts = 3;
+    const trimmedQuery = String(keywords).trim();
+
+    let lastError = null;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const session = read('qq');
+      const isLoggedIn = session.state === 'logged_in';
+      const client = isLoggedIn
+        ? createClient('qq', { referer: 'https://y.qq.com/' })
+        : getGuestClient();
+      const comm = { ...PC_SEARCH_COMM };
+      if (isLoggedIn) comm.uin = numericUin(session);
+      const payload = {
+        comm,
+        [SEARCH_KEY]: {
+          module: SEARCH_KEY,
+          method: 'DoSearchForQQMusicDesktop',
+          param: {
+            grp: 1,
+            num_per_page: pageSize,
+            page_num: Math.floor(start / pageSize) + 1,
+            query: trimmedQuery,
+            remoteplace: 'txt.newclient.top',
+            search_type: searchType,
+            searchid: getSearchId(),
+          },
+        },
+      };
+
+      try {
+        const response = await client.post(
+          `${MUSICS_URL}?sign=${zzcSign(JSON.stringify(payload))}`,
+          payload,
+          {
+            maxRedirects: 0,
+            responseType: 'json',
+            validateStatus: () => true,
+            headers: { 'User-Agent': 'QQMusic 14090508(android 12)' },
+          }
+        );
+        if (response && [403, 429].includes(response.status)) {
+          throw providerError(ERROR_CODES.RATE_LIMITED, 'QQ 搜索请求被限流');
+        }
+        if (
+          !response ||
+          response.status !== 200 ||
+          !response.data ||
+          typeof response.data !== 'object'
+        ) {
+          throw providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 搜索请求失败');
+        }
+        const raw = response.data;
+        const block = raw[SEARCH_KEY] || raw.req_0 || raw.req;
+        if (
+          !block ||
+          Number(block.code) !== 0 ||
+          !block.data ||
+          typeof block.data !== 'object'
+        ) {
+          throw providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 搜索请求失败');
+        }
+        const data = block.data;
+        const body =
+          data.body && typeof data.body === 'object' ? data.body : data;
+        const metaSum = data.meta ? Number(data.meta.sum) : NaN;
+        const total = Number.isFinite(metaSum) ? metaSum : null;
+        return { body, total };
+      } catch (error) {
+        if (error && error.code === ERROR_CODES.RATE_LIMITED) throw error;
+        lastError =
+          error && error.code
+            ? error
+            : providerError(ERROR_CODES.NETWORK_ERROR, 'QQ 搜索请求网络异常');
+        if (attempt < maxAttempts && retryDelay > 0) {
+          await new Promise(resolve => setTimeout(resolve, retryDelay));
+        }
+      }
+    }
+    throw (
+      lastError || providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 搜索请求失败')
+    );
+  }
+
   // 自建歌单写通道（musicu.fcg 普通通道）：AddPlaylist / EditPlaylist / DelPlaylist 已实测可用
   async function playlistBaseWrite(method, param) {
     const { response } = await request({
@@ -1100,106 +1199,80 @@ export function createQQApi(options = {}) {
       });
     },
     async searchTracks(keywords, limit = 50, offset = 0) {
-      // QQ 网页版 DoSearchForQQMusicDesktop 强制登录；PC 客户端签名协议支持游客搜索
-      // 上游签名搜索偶发返回非零业务码，参考开源客户端做法对临时错误做有界重试（每次换新 searchid 与 sign）
-      const pageSize = Math.min(Math.max(Number(limit) || 50, 1), 100);
-      const start = Math.max(Number(offset) || 0, 0);
-      const retryDelay = Number.isFinite(options.retryDelay)
-        ? Math.max(options.retryDelay, 0)
-        : 250;
-      const maxAttempts = 3;
-      const trimmedQuery = String(keywords).trim();
-
-      let lastError = null;
-      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-        const session = read('qq');
-        const isLoggedIn = session.state === 'logged_in';
-        const client = isLoggedIn
-          ? createClient('qq', { referer: 'https://y.qq.com/' })
-          : getGuestClient();
-        const comm = { ...PC_SEARCH_COMM };
-        if (isLoggedIn) comm.uin = numericUin(session);
-        const payload = {
-          comm,
-          [SEARCH_KEY]: {
-            module: SEARCH_KEY,
-            method: 'DoSearchForQQMusicDesktop',
-            param: {
-              grp: 1,
-              num_per_page: pageSize,
-              page_num: Math.floor(start / pageSize) + 1,
-              query: trimmedQuery,
-              remoteplace: 'txt.newclient.top',
-              search_type: 0,
-              searchid: getSearchId(),
-            },
-          },
-        };
-
-        try {
-          const response = await client.post(
-            `${MUSICS_URL}?sign=${zzcSign(JSON.stringify(payload))}`,
-            payload,
-            {
-              maxRedirects: 0,
-              responseType: 'json',
-              validateStatus: () => true,
-              headers: { 'User-Agent': 'QQMusic 14090508(android 12)' },
-            }
-          );
-          if (response && [403, 429].includes(response.status)) {
-            // 限流属于风控信号，立即失败退出，不做自动重试
-            throw providerError(ERROR_CODES.RATE_LIMITED, 'QQ 搜索请求被限流');
-          }
-          if (
-            !response ||
-            response.status !== 200 ||
-            !response.data ||
-            typeof response.data !== 'object'
-          ) {
-            throw providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 搜索请求失败');
-          }
-          const raw = response.data;
-          const block = raw[SEARCH_KEY] || raw.req_0 || raw.req;
-          if (
-            !block ||
-            Number(block.code) !== 0 ||
-            !block.data ||
-            typeof block.data !== 'object'
-          ) {
-            throw providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 搜索请求失败');
-          }
-          const data = block.data;
-          const body =
-            data.body && typeof data.body === 'object' ? data.body : data;
-          const song =
-            body.song && typeof body.song === 'object' ? body.song : body;
-          if (!Array.isArray(song.list)) {
-            throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 搜索响应结构异常');
-          }
-          const metaSum = data.meta ? Number(data.meta.sum) : NaN;
-          const total =
-            Number.isFinite(metaSum) && metaSum >= 0
-              ? metaSum
-              : Number.isFinite(song.totalnum)
-              ? song.totalnum
-              : null;
-          return { tracks: song.list.map(mapTrack), total };
-        } catch (error) {
-          if (error && error.code === ERROR_CODES.RATE_LIMITED) throw error;
-          lastError =
-            error && error.code
-              ? error
-              : providerError(ERROR_CODES.NETWORK_ERROR, 'QQ 搜索请求网络异常');
-          if (attempt < maxAttempts && retryDelay > 0) {
-            await new Promise(resolve => setTimeout(resolve, retryDelay));
-          }
-        }
+      const { body, total } = await searchRequest(keywords, limit, offset, 0);
+      const song =
+        body.song && typeof body.song === 'object' ? body.song : body;
+      if (!Array.isArray(song.list)) {
+        throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 搜索响应结构异常');
       }
-      throw (
-        lastError ||
-        providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 搜索请求失败')
-      );
+      return {
+        tracks: song.list.map(mapTrack),
+        total: total === null ? sectionTotal(song) : total,
+      };
+    },
+    async searchAlbums(keywords, limit = 20, offset = 0) {
+      const { body, total } = await searchRequest(keywords, limit, offset, 2);
+      const album =
+        body.album && typeof body.album === 'object' ? body.album : body;
+      const rows = Array.isArray(album.list) ? album.list : [];
+      return {
+        albums: rows.map(row => ({
+          id: firstText(row.albumMID, row.albumId),
+          name: firstText(row.albumName, row.name),
+          picUrl: firstText(row.albumPic, row.picUrl).replace(
+            /^http:/,
+            'https:'
+          ),
+          publishDate: firstText(row.publicTime),
+          trackCount: Number(row.song_count || 0),
+          artist: {
+            id: firstText(row.singerMID),
+            name: firstText(row.singerName),
+          },
+        })),
+        total: total === null ? sectionTotal(album) : total,
+      };
+    },
+    async searchArtists(keywords, limit = 20, offset = 0) {
+      const { body, total } = await searchRequest(keywords, limit, offset, 1);
+      const singer =
+        body.singer && typeof body.singer === 'object' ? body.singer : body;
+      const rows = Array.isArray(singer.list) ? singer.list : [];
+      return {
+        artists: rows.map(row => ({
+          id: firstText(row.singerMID, row.singerId),
+          name: firstText(row.singerName, row.name),
+          picUrl: firstText(row.singerPic, row.picUrl).replace(
+            /^http:/,
+            'https:'
+          ),
+          albumCount: Number(row.albumNum || 0),
+          trackCount: Number(row.songNum || 0),
+        })),
+        total: total === null ? sectionTotal(singer) : total,
+      };
+    },
+    async searchPlaylists(keywords, limit = 20, offset = 0) {
+      const { body, total } = await searchRequest(keywords, limit, offset, 3);
+      const songlist =
+        body.songlist && typeof body.songlist === 'object'
+          ? body.songlist
+          : body;
+      const rows = Array.isArray(songlist.list) ? songlist.list : [];
+      return {
+        playlists: rows.map(row => ({
+          id: firstText(row.dissid, row.id),
+          name: firstText(row.dissname, row.name),
+          picUrl: firstText(row.imgurl, row.picUrl).replace(/^http:/, 'https:'),
+          description: firstText(row.introduction, row.desc),
+          trackCount: Number(row.song_count || 0),
+          creator: {
+            userId: firstText(row.creator && row.creator.qq),
+            nickname: firstText(row.creator && row.creator.name),
+          },
+        })),
+        total: total === null ? sectionTotal(songlist) : total,
+      };
     },
     async trackDetail(ids) {
       if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100) {

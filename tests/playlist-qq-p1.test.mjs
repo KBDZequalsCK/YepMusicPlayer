@@ -858,11 +858,8 @@ test('QQ 歌单双击播放并保持只读组件；NCM 原分支回归', async (
     ['play', 'removeFromPlaylist']
   );
   assert.ok(qq.view.events.includes('click'), 'QQ 歌单头提供播放入口');
-  // 歌单内搜索与网易云一致：从右键菜单打开，默认不显示搜索框
-  assert.ok(
-    !qq.view.events.includes('input'),
-    'QQ 歌单页搜索框默认收起，由歌单菜单打开'
-  );
+  // 歌单内搜索与网易云一致：搜索框常驻
+  assert.ok(qq.view.events.includes('input'), 'QQ 歌单页搜索框常驻');
   // QQ 封面走共享的 Cover 组件（内部 AppImage 由 Cover 处理，不再由页面直接渲染）
   assert.equal(qq.calls.ncmDetail.length, 0);
   qq.instance.$destroy();

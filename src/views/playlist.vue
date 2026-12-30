@@ -43,7 +43,7 @@
             </ButtonTwoTone>
           </div>
         </div>
-        <div v-if="displaySearchInPlaylist" class="search-box">
+        <div class="search-box">
           <div class="container" :class="{ active: inputFocus }">
             <svg-icon icon-class="search" />
             <div class="input">
@@ -78,9 +78,6 @@
         @removeFromPlaylist="removeTrackFromQQPlaylist"
       />
       <ContextMenu v-if="!qqError" ref="qqPlaylistMenu">
-        <div class="item" @click="searchInQQPlaylist">
-          {{ $t('contextMenu.searchInPlaylist') }}
-        </div>
         <div v-if="qqOwnPlaylist" class="item" @click="editQQPlaylist">
           编辑歌单信息
         </div>
@@ -169,7 +166,7 @@
           </ButtonTwoTone>
         </div>
       </div>
-      <div v-if="displaySearchInPlaylist" class="search-box">
+      <div class="search-box">
         <div class="container" :class="{ active: inputFocus }">
           <svg-icon icon-class="search" />
           <div class="input">
@@ -299,9 +296,6 @@
         playlist.subscribed
           ? $t('contextMenu.removeFromLibrary')
           : $t('contextMenu.saveToLibrary')
-      }}</div>
-      <div class="item" @click="searchInPlaylist()">{{
-        $t('contextMenu.searchInPlaylist')
       }}</div>
       <div
         v-if="playlist.creator.userId === data.user.userId"
@@ -574,7 +568,8 @@ export default {
       loadingMore: false,
       hasMore: false,
       lastLoadedTrackIndex: 9,
-      displaySearchInPlaylist: false, // 是否显示搜索框
+      displaySearchInPlaylist: false, // 喜欢歌单页的搜索框是否展开
+      searchExpanded: false, // 搜索时是否已补拉过曲目
       searchKeyWords: '', // 搜索使用的关键字
       inputSearchKeyWords: '', // 搜索框中正在输入的关键字
       inputFocus: false,
@@ -751,15 +746,6 @@ export default {
     openQQPlaylistMenu(e) {
       if (this.$refs.qqPlaylistMenu && this.qqOwnPlaylist) {
         this.$refs.qqPlaylistMenu.openMenu(e);
-      }
-    },
-    searchInQQPlaylist() {
-      this.displaySearchInPlaylist = !this.displaySearchInPlaylist;
-      if (!this.displaySearchInPlaylist) {
-        this.searchKeyWords = '';
-        this.inputSearchKeyWords = '';
-      } else {
-        this.searchInputWidth = '172px';
       }
     },
     editQQPlaylist() {
@@ -1283,6 +1269,11 @@ export default {
       if (this.debounceTimeout) clearTimeout(this.debounceTimeout);
       this.debounceTimeout = setTimeout(() => {
         this.searchKeyWords = this.inputSearchKeyWords;
+        // 网易云列表是分页加载的，搜索时补拉一批，过滤结果才覆盖整张歌单
+        if (!this.isQQ && this.searchKeyWords && !this.searchExpanded) {
+          this.searchExpanded = true;
+          this.loadMore(500);
+        }
       }, 600);
     },
     toggleFullDescription() {

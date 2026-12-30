@@ -153,6 +153,14 @@ async function setup({
         this.setExport('invokeProvider', (source, action, params) => {
           const call = { source, action, params };
           calls.provider.push(call);
+          if (action !== 'search.tracks') {
+            // 专辑/歌手/歌单分区直接返回空结果：pending 队列只保留歌曲请求，
+            // 便于按原来的下标 settle 歌曲响应
+            return Promise.resolve({
+              ok: true,
+              data: { albums: [], artists: [], playlists: [] },
+            });
+          }
           if (auto !== undefined) {
             const value = typeof auto === 'function' ? auto(call) : auto;
             return Promise.resolve(value);
@@ -253,6 +261,17 @@ async function setup({
   };
 }
 
+// QQ 搜索现在并行请求四类结果（歌曲/专辑/歌手/歌单），
+// 断言时按 search.tracks 计数，分区请求数单独校验。
+function trackCallCount(h) {
+  return h.calls.provider.filter(call => call.action === 'search.tracks')
+    .length;
+}
+function sectionCallCount(h) {
+  return h.calls.provider.filter(call => call.action !== 'search.tracks')
+    .length;
+}
+
 function ok(tracks, total) {
   return { ok: true, data: { tracks, total } };
 }
@@ -273,7 +292,16 @@ test('QQ 分支只发一次 search.tracks，NCM 请求数为 0', async () => {
 
   assert.equal(h.calls.ncmSearch.length, 0);
   assert.equal(h.calls.ncmDetail.length, 0);
-  assert.equal(h.calls.provider.length, 1);
+  assert.equal(trackCallCount(h), 1);
+  // 歌曲之外，专辑/歌手/歌单三个分区各发一次
+  assert.equal(sectionCallCount(h), 3);
+  assert.deepEqual(
+    h.calls.provider
+      .filter(call => call.action !== 'search.tracks')
+      .map(call => call.action)
+      .sort(),
+    ['search.albums', 'search.artists', 'search.playlists']
+  );
   assert.deepEqual(plain(h.calls.provider[0]), {
     source: 'qq',
     action: 'search.tracks',
@@ -318,7 +346,7 @@ test('keywords trim 后为空不发请求并提示输入', async () => {
   const h = await setup({ keywords: '   ' });
   h.component.created.call(h.page);
   await flush();
-  assert.equal(h.calls.provider.length, 0);
+  assert.equal(trackCallCount(h), 0);
   assert.equal(h.calls.ncmSearch.length, 0);
   assert.equal(h.page.qqLoading, false);
   assert.equal(h.page.qqEmptyText, '输入关键字搜索');
@@ -326,7 +354,7 @@ test('keywords trim 后为空不发请求并提示输入', async () => {
   const withKeyword = await setup({ keywords: ' 周杰伦 ' });
   withKeyword.component.created.call(withKeyword.page);
   await flush();
-  assert.equal(withKeyword.calls.provider.length, 1);
+  assert.equal(trackCallCount(withKeyword), 1);
   assert.equal(withKeyword.page.qqEmptyText, '没有找到相关歌曲');
 });
 
@@ -377,7 +405,7 @@ test('切到 QQ 清空网易云数组且不发 NCM，切回网易云清空 QQ �
   assert.deepEqual(plain(h.page.musicVideos), []);
   assert.equal(h.calls.ncmSearch.length, 5);
   assert.equal(h.calls.ncmDetail.length, 1);
-  assert.equal(h.calls.provider.length, 1);
+  assert.equal(trackCallCount(h), 1);
   await h.settle(0, ok([qqTrack(1)], 1));
   assert.equal(h.page.qqTracks.length, 1);
 
@@ -503,12 +531,15 @@ test('QQ 搜索分页：加载更多按 offset 续取、合并去重并按总数
 
   h.page.loadMoreQQ();
   await flush();
-  assert.equal(h.calls.provider.length, 2);
-  assert.deepEqual(plain(h.calls.provider[1]), {
-    source: 'qq',
-    action: 'search.tracks',
-    params: { keywords: '周杰伦', limit: 50, offset: 2 },
-  });
+  assert.equal(trackCallCount(h), 2);
+  assert.deepEqual(
+    plain(h.calls.provider.filter(call => call.action === 'search.tracks')[1]),
+    {
+      source: 'qq',
+      action: 'search.tracks',
+      params: { keywords: '周杰伦', limit: 50, offset: 2 },
+    }
+  );
   // 上游翻页可能重复同一条，合并时按 id 去重
   await h.settle(1, ok([qqTrack(2), qqTrack(3)], 4));
   assert.deepEqual(plain(h.page.qqTracks.map(track => track.id)), [
@@ -522,14 +553,14 @@ test('QQ 搜索分页：加载更多按 offset 续取、合并去重并按总数
   // 已经没有下一页时不再发请求
   h.page.loadMoreQQ();
   await flush();
-  assert.equal(h.calls.provider.length, 2);
+  assert.equal(trackCallCount(h), 2);
 });
 
 test('QQ 在途时 deactivated 丢弃响应，activated 只补发 1 次 search.tracks', async () => {
   const h = await setup({ activeSource: 'qq', keywords: '周杰伦' });
   h.component.created.call(h.page);
   await flush();
-  assert.equal(h.calls.provider.length, 1);
+  assert.equal(trackCallCount(h), 1);
 
   h.component.deactivated.call(h.page);
   await h.settle(0, ok([qqTrack('old')], 9));
@@ -537,12 +568,15 @@ test('QQ 在途时 deactivated 丢弃响应，activated 只补发 1 次 search.t
 
   h.component.activated.call(h.page);
   await flush();
-  assert.equal(h.calls.provider.length, 2);
-  assert.deepEqual(plain(h.calls.provider[1]), {
-    source: 'qq',
-    action: 'search.tracks',
-    params: { keywords: '周杰伦', limit: 50, offset: 0 },
-  });
+  assert.equal(trackCallCount(h), 2);
+  assert.deepEqual(
+    plain(h.calls.provider.filter(call => call.action === 'search.tracks')[1]),
+    {
+      source: 'qq',
+      action: 'search.tracks',
+      params: { keywords: '周杰伦', limit: 50, offset: 0 },
+    }
+  );
   await h.settle(1, ok([qqTrack('new')], 2));
   assert.equal(h.page.qqTracks[0].id, 'new');
   assert.equal(h.page.qqTotal, 2);
@@ -578,26 +612,26 @@ test('初始 activated 不重复请求', async () => {
   await flush();
   qq.component.activated.call(qq.page);
   await flush();
-  assert.equal(qq.calls.provider.length, 1);
+  assert.equal(trackCallCount(qq), 1);
 });
 
 test('真实 watcher-first 顺序：watcher 先 getData，activated 后，合计只发一次', async () => {
   const qq = await setup({ activeSource: 'qq', keywords: 'A' });
   qq.component.created.call(qq.page);
   await flush();
-  assert.equal(qq.calls.provider.length, 1);
+  assert.equal(trackCallCount(qq), 1);
 
   qq.component.deactivated.call(qq.page);
   assert.equal(qq.page.leftGeneration, qq.page.generation);
   qq.watchKeywords('');
   await flush();
-  assert.equal(qq.calls.provider.length, 1);
+  assert.equal(trackCallCount(qq), 1);
 
   // 真实顺序：watcher:keywords → getData → activated
   qq.watchKeywords('A');
   qq.component.activated.call(qq.page);
   await flush();
-  assert.equal(qq.calls.provider.length, 2);
+  assert.equal(trackCallCount(qq), 2);
   assert.equal(qq.calls.ncmSearch.length, 0);
   assert.equal(qq.page.needsReload, false);
 
@@ -621,13 +655,13 @@ test('activated-first 顺序：先 activated 再 watcher，flush 后仍只发一
   const qq = await setup({ activeSource: 'qq', keywords: 'A' });
   qq.component.created.call(qq.page);
   await flush();
-  assert.equal(qq.calls.provider.length, 1);
+  assert.equal(trackCallCount(qq), 1);
 
   qq.component.deactivated.call(qq.page);
   qq.component.activated.call(qq.page);
   qq.watchKeywords('A');
   await flush();
-  assert.equal(qq.calls.provider.length, 2);
+  assert.equal(trackCallCount(qq), 2);
   assert.equal(qq.calls.ncmSearch.length, 0);
 
   const netease = await setup({ activeSource: 'netease', keywords: 'A' });
@@ -649,7 +683,7 @@ test('同 keywords 往返（/search/A/artists 返回）：无 watcher，activate
   qq.component.deactivated.call(qq.page);
   qq.component.activated.call(qq.page);
   await flush();
-  assert.equal(qq.calls.provider.length, 2);
+  assert.equal(trackCallCount(qq), 2);
   assert.equal(qq.page.leftGeneration, null);
   assert.equal(qq.calls.ncmSearch.length, 0);
 
@@ -761,7 +795,7 @@ test('空关键词切回网易云不发任何 NCM 请求', async () => {
   const h = await setup({ activeSource: 'qq', keywords: '' });
   h.component.created.call(h.page);
   await flush();
-  assert.equal(h.calls.provider.length, 0);
+  assert.equal(trackCallCount(h), 0);
 
   h.watchSource('netease');
   await flush();
@@ -811,7 +845,7 @@ test('网易云分支保持 5 组搜索与 getTrackDetail 原调用', async () =
   assert.ok(h.calls.ncmSearch.every(p => p.keywords === '周杰伦'));
   assert.ok(h.calls.ncmSearch.every(p => p.limit === 16));
   assert.deepEqual(h.calls.ncmDetail, ['11,12']);
-  assert.equal(h.calls.provider.length, 0);
+  assert.equal(trackCallCount(h), 0);
   assert.equal(h.page.qqTracks.length, 0);
   assert.equal(h.page.show, true);
 });
@@ -868,12 +902,13 @@ async function mount({ activeSource = 'qq', keywords = '周杰伦', auto } = {})
   return { ...h, instance, view: walk(instance._render()) };
 }
 
-test('QQ 模板渲染带播放事件的 QQ 列表，无 see-more 链接与网易云组件', async () => {
+test('QQ 模板渲染带播放事件的 QQ 列表与专辑/歌手/歌单分区，无网易云组件', async () => {
   const { view, calls } = await mount({ auto: ok([qqTrack(1)], 1) });
   assert.ok(view.components.includes('ReadOnlyTrackList'));
-  assert.deepEqual(view.links, []);
+  // 分区封面用共享的 CoverRow（与网易云同一组件）
+  assert.ok(view.components.includes('CoverRow'));
   assert.deepEqual([...new Set(view.events)], ['play']);
-  for (const name of ['TrackList', 'MvRow', 'CoverRow']) {
+  for (const name of ['TrackList', 'MvRow']) {
     assert.equal(view.components.includes(name), false);
   }
   assert.equal(calls.ncmSearch.length, 0);

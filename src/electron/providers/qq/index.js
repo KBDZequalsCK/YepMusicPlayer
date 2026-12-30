@@ -12,6 +12,9 @@ const ACTIONS = Object.freeze([
   'playlist.list',
   'playlist.detail',
   'search.tracks',
+  'search.albums',
+  'search.artists',
+  'search.playlists',
   'track.detail',
   'track.playUrl',
   'track.lyric',
@@ -61,6 +64,20 @@ export function createQQAdapter(options = {}) {
           return api.playlistDetail(params.id);
         case 'search.tracks':
           return api.searchTracks(params.keywords, params.limit, params.offset);
+        case 'search.albums':
+          return api.searchAlbums(params.keywords, params.limit, params.offset);
+        case 'search.artists':
+          return api.searchArtists(
+            params.keywords,
+            params.limit,
+            params.offset
+          );
+        case 'search.playlists':
+          return api.searchPlaylists(
+            params.keywords,
+            params.limit,
+            params.offset
+          );
         case 'track.detail':
           return api.trackDetail(params.ids);
         case 'track.playUrl':

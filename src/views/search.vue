@@ -91,21 +91,67 @@
           >重新扫码登录</router-link
         >
       </div>
-      <ReadOnlyTrackList
-        v-else
-        :tracks="qqTracks"
-        :loading="qqLoading"
-        :total="qqTotal"
-        :empty-text="qqEmptyText"
-        :playable="true"
-        title="双击播放（免费曲目可直接播放，VIP/付费曲目需登录 QQ）"
-        @play="playQQTrackInSearch"
-      />
-      <div v-if="!qqError && qqHasMore" class="qq-load-more">
-        <button type="button" :disabled="qqLoadingMore" @click="loadMoreQQ">
-          {{ qqLoadingMore ? '加载中...' : '加载更多' }}
-        </button>
-      </div>
+      <template v-else>
+        <div v-show="qqArtists.length > 0 || qqAlbums.length > 0" class="row">
+          <div v-show="qqArtists.length > 0" class="artists">
+            <div class="section-title">{{ $t('search.artist') }}</div>
+            <CoverRow
+              type="artist"
+              :column-number="3"
+              :items="qqArtists.slice(0, 3)"
+              gap="34px 24px"
+              link-prefix="qq/"
+            />
+          </div>
+          <div class="albums">
+            <div v-show="qqAlbums.length > 0" class="section-title">{{
+              $t('search.album')
+            }}</div>
+            <CoverRow
+              type="album"
+              :items="qqAlbums.slice(0, 3)"
+              sub-text="artist"
+              :column-number="3"
+              sub-text-font-size="14px"
+              gap="34px 24px"
+              :play-button-size="26"
+              link-prefix="qq/"
+            />
+          </div>
+        </div>
+
+        <div v-show="qqTracks.length > 0" class="tracks">
+          <div class="section-title">{{ $t('search.song') }}</div>
+          <ReadOnlyTrackList
+            :tracks="qqTracks"
+            :loading="qqLoading"
+            :total="qqTotal"
+            :empty-text="qqEmptyText"
+            :playable="true"
+            title="双击播放（免费曲目可直接播放，VIP/付费曲目需登录 QQ）"
+            @play="playQQTrackInSearch"
+          />
+          <div v-if="qqHasMore" class="qq-load-more">
+            <button type="button" :disabled="qqLoadingMore" @click="loadMoreQQ">
+              {{ qqLoadingMore ? '加载中...' : '加载更多' }}
+            </button>
+          </div>
+        </div>
+
+        <div v-show="qqPlaylists.length > 0" class="playlists">
+          <div class="section-title">{{ $t('search.playlist') }}</div>
+          <CoverRow
+            type="playlist"
+            :items="qqPlaylists.slice(0, 12)"
+            sub-text="creator"
+            :column-number="6"
+            sub-text-font-size="14px"
+            gap="34px 24px"
+            :play-button-size="26"
+            :link-query="{ source: 'qq' }"
+          />
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -158,6 +204,9 @@ export default {
       needsReload: false,
       leftGeneration: null,
       qqTracks: [],
+      qqAlbums: [],
+      qqArtists: [],
+      qqPlaylists: [],
       qqTotal: null,
       qqLoading: false,
       qqLoadingMore: false,
@@ -375,6 +424,9 @@ export default {
     },
     resetQQ() {
       this.qqTracks = [];
+      this.qqAlbums = [];
+      this.qqArtists = [];
+      this.qqPlaylists = [];
       this.qqTotal = null;
       this.qqLoading = false;
       this.qqLoadingMore = false;
@@ -383,22 +435,55 @@ export default {
       this.qqError = '';
       this.qqExpired = false;
     },
+    async invokeQQ(action, params) {
+      try {
+        return await invokeProvider('qq', action, params);
+      } catch (e) {
+        return null;
+      }
+    },
     async searchQQ(generation) {
       this.show = true;
       this.resetQQ();
       if (this.keywords.trim().length === 0) return;
       this.qqLoading = true;
-      let response = null;
-      try {
-        // invokeProvider 契约永不 reject；trim/limit/offset 合法性由 A2 registry 校验
-        response = await invokeProvider('qq', 'search.tracks', {
+      // 四类结果并行取：歌曲是主结果先渲染，专辑/歌手/歌单分区随后补上，
+      // 其余分区失败或慢都不影响歌曲结果
+      const tracksPromise = this.invokeQQ('search.tracks', {
+        keywords: this.keywords,
+        limit: QQ_SEARCH_PAGE_SIZE,
+        offset: 0,
+      });
+      Promise.all([
+        this.invokeQQ('search.albums', {
           keywords: this.keywords,
-          limit: QQ_SEARCH_PAGE_SIZE,
+          limit: 10,
           offset: 0,
-        });
-      } catch (e) {
-        response = null;
-      }
+        }),
+        this.invokeQQ('search.artists', {
+          keywords: this.keywords,
+          limit: 10,
+          offset: 0,
+        }),
+        this.invokeQQ('search.playlists', {
+          keywords: this.keywords,
+          limit: 12,
+          offset: 0,
+        }),
+      ]).then(([albumsRes, artistsRes, playlistsRes]) => {
+        if (generation !== this.generation) return;
+        this.qqAlbums = Array.isArray(albumsRes?.data?.albums)
+          ? albumsRes.data.albums
+          : [];
+        this.qqArtists = Array.isArray(artistsRes?.data?.artists)
+          ? artistsRes.data.artists
+          : [];
+        this.qqPlaylists = Array.isArray(playlistsRes?.data?.playlists)
+          ? playlistsRes.data.playlists
+          : [];
+      });
+      // invokeProvider 契约永不 reject；trim/limit/offset 合法性由 A2 registry 校验
+      const response = await tracksPromise;
       // 失配即丢弃：不覆盖新关键词或新平台的结果
       if (generation !== this.generation) return;
       this.qqLoading = false;
