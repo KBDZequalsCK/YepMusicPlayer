@@ -7,15 +7,6 @@
     @mouseleave="hover = false"
     @dblclick="$emit('dblclick')"
   >
-    <AppImage
-      v-if="!isAlbum"
-      :src="imgUrl"
-      :size="224"
-      fallback="cover"
-      :lazy="true"
-      :class="{ hover: focus, clickable: coverClickable }"
-      @click.stop="coverClickable && $emit('openAlbum')"
-    />
     <div v-if="showIndex" class="no">
       <button
         v-show="focus && playable && !isPlaying"
@@ -35,6 +26,15 @@
         ></svg-icon>
       </button>
     </div>
+    <AppImage
+      v-if="!isAlbum"
+      :src="imgUrl"
+      :size="224"
+      fallback="cover"
+      :lazy="true"
+      :class="{ hover: focus, clickable: coverClickable }"
+      @click.stop="coverClickable && $emit('openAlbum')"
+    />
     <div class="title-and-artist">
       <div class="container">
         <div class="title">
@@ -58,6 +58,7 @@
       <div></div>
     </div>
 
+    <div v-if="showTrackTime" class="time">{{ durationText }}</div>
     <div v-if="showLikeButton" class="actions" @dblclick.stop>
       <button
         class="like-btn"
@@ -77,8 +78,6 @@
         <svg-icon icon-class="more"></svg-icon>
       </button>
     </div>
-    <div v-if="showTrackTime" class="time">{{ durationText }}</div>
-
     <div v-if="track.playCount" class="count">{{ track.playCount }}</div>
   </div>
 </template>

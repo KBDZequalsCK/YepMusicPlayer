@@ -155,10 +155,15 @@ async function loadPlayer(handlers = {}) {
       normalizeImageUrl: value => value,
     }),
     '@/services/music/remote': synthetic(context, {
-      invokeProvider: async () => ({
-        ok: false,
-        error: { code: 'NO_PLAY_URL' },
-      }),
+      invokeProvider: async (source, action, params) => {
+        if (handlers.invokeProvider) {
+          return handlers.invokeProvider(source, action, params);
+        }
+        return {
+          ok: false,
+          error: { code: 'NO_PLAY_URL' },
+        };
+      },
     }),
     '@/utils/db': synthetic(context, {
       cacheTrackSource() {},
@@ -286,6 +291,61 @@ test('QQ 队列移除：删掉指定曲目并修正 _qqCurrent 与 _list，正�
   // 越界与非 QQ 队列都必须拒绝
   assert.equal(player.removeQQTrackFromQueue(99), false);
   assert.equal(player.removeQQTrackFromQueue(-1), false);
+});
+
+test('QQ 音质按 localStorage 的 musicQuality 传档，且方法内不引用 store（避免启动 TDZ 白屏）', async () => {
+  const seen = [];
+  const { player } = await loadPlayer({
+    initialStorage: [['settings', JSON.stringify({ musicQuality: 'flac' })]],
+    invokeProvider: async (source, action, params) => {
+      if (action === 'track.playUrl') seen.push(params);
+      return { ok: true, data: { url: 'https://example.com/a.mp3' } };
+    },
+  });
+  const result = await player._getAudioSourceFromQQ(
+    {
+      id: 'q1',
+      mediaMid: 'm1',
+      source: 'qq',
+      name: '测试',
+      ar: [{ name: '歌手' }],
+      al: { name: '专辑' },
+    },
+    player._playbackEpoch
+  );
+  assert.equal(result, 'https://example.com/a.mp3');
+  assert.equal(seen[0].quality, 'flac');
+
+  // 默认（localStorage 无 settings）→ 跟随网易云默认 320000 → higher
+  const calls2 = [];
+  const second = await loadPlayer({
+    invokeProvider: async (source, action, params) => {
+      if (action === 'track.playUrl') calls2.push(params);
+      return { ok: true, data: { url: 'https://example.com/b.mp3' } };
+    },
+  });
+  await second.player._getAudioSourceFromQQ(
+    {
+      id: 'q1',
+      mediaMid: 'm1',
+      source: 'qq',
+      name: '测试',
+      ar: [{ name: '歌手' }],
+      al: { name: '专辑' },
+    },
+    second.player._playbackEpoch
+  );
+  assert.equal(calls2[0].quality, 'higher');
+
+  const methodCode = player._getAudioSourceFromQQ
+    .toString()
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+  assert.doesNotMatch(
+    methodCode,
+    /\bstore\b/,
+    '_getAudioSourceFromQQ 的代码不能引用 store（启动期间 store 尚未初始化）'
+  );
 });
 
 test('QQ 队列清空后续：只保留当前曲及其之前的部分', async () => {

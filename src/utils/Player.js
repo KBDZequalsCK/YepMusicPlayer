@@ -616,7 +616,19 @@ export default class {
   }
   _getAudioSourceFromQQ(track, epoch = this._playbackEpoch) {
     // QQ 音质档位：128000 → standard、320000 → higher、flac → flac（不可用时上游降级）
-    const musicQuality = store.state.settings?.musicQuality || '320000';
+    // 注意：启动恢复播放会在 store/index.js 的 new Player() 期间调用这里，此时 store 模块尚未初始化（TDZ），
+    // 因此从 localStorage 的 settings 读取，绝不触碰 store。
+    let musicQuality = '320000';
+    try {
+      const saved = JSON.parse(
+        (typeof localStorage !== 'undefined' &&
+          localStorage.getItem('settings')) ||
+          '{}'
+      );
+      musicQuality = saved.musicQuality || musicQuality;
+    } catch (e) {
+      // 读取失败按默认音质
+    }
     const qualityMap = {
       128000: 'standard',
       320000: 'higher',
