@@ -685,7 +685,7 @@ X1 默认断开；只有至少两条实质不同、合规的真实内置路径�
 - **输入**：§G.7 Track[]/Playlist[]、加载/空态、允许的歌单详情导航。**输出**：两个无业务副作用的展示组件。
 - **接口/文档引用**：模型/uid 引用 `02` §G.7；展示限制与 AppImage 参数引用 §G.9；UI-P1-05 引用 `03` §10.5。
 - **允许修改文件（独占）**：新增 `src/components/ReadOnlyTrackList.vue`、`src/components/ReadOnlyPlaylistGrid.vue`、`tests/readonly-components-p1.test.mjs`。
-- **实现要点**：列表 key 用 uid；只渲染 AppImage、文本、允许的歌单详情导航；歌手/专辑名自 2026-12-29 起跳转 QQ 专属详情页（`/qq/artist/:id`、`/qq/album/:id`，只走 QQ provider 的 `artist.detail`/`album.detail`）；QQ AppImage 显式 `source='qq'`、`size=0`；total/trackCount=null 隐藏计数；不注册播放/右键/收藏/编辑/删除事件。
+- **实现要点**：列表 key 用 uid；只渲染 AppImage、文本、允许的歌单详情导航；歌手/专辑名自 2026-12-29 起跳转 QQ 专属详情页（`/qq/artist/:id`、`/qq/album/:id`，只走 QQ provider 的 `artist.detail`/`album.detail`）；自 2026-12-30 起右键菜单增加「从歌单中删除」（本人自建歌单，经 `playlist.removeTrack`）与「从队列中删除」（队列页，经 `Player.removeQQTrackFromQueue`）；QQ AppImage 显式 `source='qq'`、`size=0`；total/trackCount=null 隐藏计数。
 - **禁止事项**：不复用 TrackList/Cover 作为 QQ 内容容器，不加播放全部/hover/双击/加队列/复制网易云链接，不给图片拼 NCM param，不写 Dexie/Player。
 - **验收标准**：鼠标、键盘、右键均无播放或编辑入口；字符串 songmid 不丢精度/不变 Number；空字段安全；只读组件无 NCM 请求。
 - **自测方法**：Node 20 对 fixture 做静态/渲染契约断言，grep 禁止事件与 Player/Dexie/import TrackList；Node 16 lint；E2~E4 联调逐页核对 UI-P1-05。
