@@ -204,7 +204,13 @@ async function setup({
       { context }
     ),
     '@/api/playlist': new vm.SyntheticModule(
-      ['deletePlaylist', 'getPlaylistDetail', 'subscribePlaylist'],
+      [
+        'deletePlaylist',
+        'getPlaylistDetail',
+        'subscribePlaylist',
+        'updatePlaylistName',
+        'updatePlaylistDescription',
+      ],
       function () {
         this.setExport('getPlaylistDetail', id => {
           calls.ncmDetail.push(id);
@@ -219,6 +225,12 @@ async function setup({
           Promise.resolve({ code: 500 })
         );
         this.setExport('deletePlaylist', () => Promise.resolve({ code: 500 }));
+        this.setExport('updatePlaylistName', () =>
+          Promise.resolve({ code: 200 })
+        );
+        this.setExport('updatePlaylistDescription', () =>
+          Promise.resolve({ code: 200 })
+        );
       },
       { context }
     ),
@@ -278,6 +290,7 @@ async function setup({
     '@/components/Cover.vue': stub('Cover'),
     '@/components/AppImage.vue': stub('AppImage'),
     '@/components/Modal.vue': stub('Modal'),
+    '@/components/ModalPlaylistInfo.vue': stub('ModalPlaylistInfo'),
     '@/components/ReadOnlyTrackList.vue': stub('ReadOnlyTrackList'),
   };
   await componentModule.link(specifier => {
@@ -396,6 +409,13 @@ async function mount(options = {}) {
   return { ...h, instance, view: walk(instance._render()) };
 }
 
+// QQ 歌单页加载后还会额外拉一次 playlist.writable 判断是否本人歌单，
+// 这里只统计 detail 请求，保持“同歌单只拉一次”的断言语义。
+function detailCallCount(h) {
+  return h.calls.provider.filter(call => call.action === 'playlist.detail')
+    .length;
+}
+
 test('created/activated/route/source watcher 合并仅一次 detail，NCM 请求为零', async () => {
   const h = await setup({ responder: successResponder });
   h.component.created.call(h.page);
@@ -403,7 +423,7 @@ test('created/activated/route/source watcher 合并仅一次 detail，NCM 请求
   h.watchId('playlist-1');
   h.watchQuery('qq');
   await flush();
-  assert.equal(h.calls.provider.length, 1);
+  assert.equal(detailCallCount(h), 1);
   assert.deepEqual(plain(h.calls.provider[0]), {
     source: 'qq',
     action: 'playlist.detail',
@@ -421,32 +441,32 @@ test('watcher-first/activated-first：换 id 重拉、同 id 新鲜数据返回�
   h.component.created.call(h.page);
   h.component.activated.call(h.page);
   await flush();
-  assert.equal(h.calls.provider.length, 1);
+  assert.equal(detailCallCount(h), 1);
 
   h.component.deactivated.call(h.page);
   h.watchId('B');
   h.component.activated.call(h.page);
   await flush();
-  assert.equal(h.calls.provider.length, 2);
+  assert.equal(detailCallCount(h), 2);
 
   h.component.deactivated.call(h.page);
   h.route.params.id = 'C';
   h.component.activated.call(h.page);
   h.component.watch.routeId.call(h.page, 'C');
   await flush();
-  assert.equal(h.calls.provider.length, 3);
+  assert.equal(detailCallCount(h), 3);
 
   h.component.deactivated.call(h.page);
   h.component.activated.call(h.page);
   await flush();
   assert.equal(
-    h.calls.provider.length,
+    detailCallCount(h),
     3,
     '同歌单 30s 内返回应复用已显示曲目、不重复发 detail'
   );
   h.page.scheduleLoad();
   await flush();
-  assert.equal(h.calls.provider.length, 4, '显式强制刷新仍应重拉');
+  assert.equal(detailCallCount(h), 4, '显式强制刷新仍应重拉');
   assert.equal(h.calls.ncmDetail.length, 0);
 });
 
@@ -494,7 +514,7 @@ test('trackIds 为空保持初始顺序，超长字符串 id 不丢精度', asyn
   });
   h.component.created.call(h.page);
   await flush();
-  assert.equal(h.calls.provider.length, 1);
+  assert.equal(detailCallCount(h), 1);
   assert.equal(h.calls.provider[0].params.id, longId);
   assert.equal(h.page.qqPlaylist.id, longId);
   assert.deepEqual(
@@ -714,7 +734,7 @@ test('NCM detail 在途切 QQ 后旧状态零写入且不再触发 loadMore', as
   assert.equal(h.ncmPending.detail.length, 1);
   h.watchSource('qq');
   await flush();
-  assert.equal(h.calls.provider.length, 1);
+  assert.equal(detailCallCount(h), 1);
   const originalPlaylist = h.page.playlist;
   const originalTracks = h.page.tracks;
   h.ncmPending.detail[0].resolve(ncmLargeDetail('playlist-1'));
@@ -802,32 +822,48 @@ test('合法 creator={}、ar=[]、al/text 空字段可渲染且不抛异常', as
   });
   assert.doesNotThrow(() => instance._render());
   assert.ok(view.components.includes('ReadOnlyTrackList'));
-  assert.equal(view.components.includes('Cover'), false);
+  // 空字段也要能渲染：封面复用 Cover（内部 AppImage 走占位图）
+  assert.ok(view.components.includes('Cover'));
   instance.$destroy();
 });
 
 test('QQ 歌单双击播放并保持只读组件；NCM 原分支回归', async () => {
   const qq = await mount({ responder: successResponder });
   assert.ok(qq.view.components.includes('ReadOnlyTrackList'));
-  assert.ok(qq.view.components.includes('AppImage'));
-  for (const name of [
-    'Cover',
-    'TrackList',
-    'ButtonTwoTone',
-    'ContextMenu',
-    'Modal',
-  ]) {
+  // 与网易云同一套 UI：封面/按钮复用 Cover、ButtonTwoTone（Cover 内部才是 AppImage）
+  assert.ok(qq.view.components.includes('Cover'), 'QQ 歌单页复用 Cover 组件');
+  assert.ok(qq.view.components.includes('ButtonTwoTone'));
+  // QQ 分支不得使用网易云专属组件；ContextMenu / Modal 是两平台共用的歌单菜单与介绍弹窗
+  for (const name of ['TrackList']) {
     assert.equal(qq.view.components.includes(name), false);
   }
-  // 列表仍只向上抛 play；页面自身的播放按钮与封面点击是 click
+  assert.ok(
+    qq.view.components.includes('ContextMenu'),
+    'QQ 歌单页有歌单右键菜单'
+  );
+  // 列表向上抛 play / removeFromPlaylist（歌单页删歌）；页面自身事件是 click、focus/blur/input、close/submit
   assert.deepEqual(
-    qq.view.events.filter(event => event !== 'click'),
-    ['play']
+    qq.view.events.filter(
+      event =>
+        ![
+          'click',
+          'focus',
+          'blur',
+          'input',
+          'close',
+          'submit',
+          'contextmenu',
+        ].includes(event)
+    ),
+    ['play', 'removeFromPlaylist']
   );
   assert.ok(qq.view.events.includes('click'), 'QQ 歌单头提供播放入口');
+  // 歌单内搜索与网易云一致：从右键菜单打开，默认不显示搜索框
   assert.ok(
-    qq.view.images.some(image => image.source === 'qq' && image.size === 0)
+    !qq.view.events.includes('input'),
+    'QQ 歌单页搜索框默认收起，由歌单菜单打开'
   );
+  // QQ 封面走共享的 Cover 组件（内部 AppImage 由 Cover 处理，不再由页面直接渲染）
   assert.equal(qq.calls.ncmDetail.length, 0);
   qq.instance.$destroy();
 

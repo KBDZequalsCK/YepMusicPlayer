@@ -171,6 +171,43 @@ export function createPlaylist(params) {
 }
 
 /**
+ * 修改歌单名称
+ * 说明 : 调用此接口 , 可修改自建歌单名称 ( 需要登录 )
+ * @param {Object} params
+ * @param {number} params.id 歌单 id
+ * @param {string} params.name 新歌单名
+ */
+export function updatePlaylistName(params) {
+  return request({
+    url: '/playlist/name/update',
+    method: 'post',
+    params: {
+      id: params.id,
+      name: params.name,
+      timestamp: new Date().getTime(),
+    },
+  });
+}
+
+/**
+ * 修改歌单简介
+ * @param {Object} params
+ * @param {number} params.id 歌单 id
+ * @param {string} params.desc 新简介
+ */
+export function updatePlaylistDescription(params) {
+  return request({
+    url: '/playlist/desc/update',
+    method: 'post',
+    params: {
+      id: params.id,
+      desc: params.desc,
+      timestamp: new Date().getTime(),
+    },
+  });
+}
+
+/**
  * 对歌单添加或删除歌曲
  * 说明 : 调用此接口 , 可以添加歌曲到歌单或者从歌单删除某首歌曲 ( 需要登录 )
  * - op: 从歌单增加单曲为 add, 删除为 del

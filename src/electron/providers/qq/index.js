@@ -19,6 +19,10 @@ const ACTIONS = Object.freeze([
   'track.likeStatus',
   'playlist.writable',
   'playlist.addTrack',
+  'playlist.create',
+  'playlist.update',
+  'playlist.delete',
+  'playlist.removeTrack',
   'album.detail',
   'artist.detail',
 ]);
@@ -60,7 +64,7 @@ export function createQQAdapter(options = {}) {
         case 'track.detail':
           return api.trackDetail(params.ids);
         case 'track.playUrl':
-          return api.trackPlayUrl(params.id, params.mediaMid);
+          return api.trackPlayUrl(params.id, params.mediaMid, params.quality);
         case 'track.lyric':
           return api.trackLyric(params.id);
         case 'track.like':
@@ -71,6 +75,14 @@ export function createQQAdapter(options = {}) {
           return api.playlistWritable();
         case 'playlist.addTrack':
           return api.playlistAddTrack(params.playlistId, params.id);
+        case 'playlist.create':
+          return api.playlistCreate(params.name, params.desc);
+        case 'playlist.update':
+          return api.playlistUpdate(params.id, params.name, params.desc);
+        case 'playlist.delete':
+          return api.playlistDelete(params.id);
+        case 'playlist.removeTrack':
+          return api.playlistRemoveTrack(params.playlistId, params.id);
         case 'album.detail':
           return api.albumDetail(params.id);
         case 'artist.detail':

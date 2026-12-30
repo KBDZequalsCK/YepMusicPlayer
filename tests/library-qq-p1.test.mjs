@@ -313,6 +313,7 @@ async function setup({
     '@/components/MvRow.vue': stub('MvRow'),
     '@/components/AppImage.vue': stub('AppImage'),
     '@/components/ReadOnlyPlaylistGrid.vue': stub('ReadOnlyPlaylistGrid'),
+    '@/components/ModalPlaylistInfo.vue': stub('ModalPlaylistInfo'),
   };
   await componentModule.link(specifier => {
     if (!modules[specifier]) throw new Error(`未知 mock 依赖：${specifier}`);
@@ -676,7 +677,12 @@ test('QQ DOM 仅只读组件，头像来源正确且真实歌单导航保留', a
   assert.equal(view.components.includes('CoverRow'), false);
   assert.equal(view.components.includes('MvRow'), false);
   assert.equal(view.components.includes('ContextMenu'), false);
-  assert.deepEqual(view.events, []);
+  // QQ 库不再纯只读：提供「新建歌单」入口与歌单信息弹窗
+  assert.deepEqual(
+    view.events.filter(event => !['click', 'close', 'submit'].includes(event)),
+    []
+  );
+  assert.ok(view.events.includes('click'), 'QQ 库提供新建歌单入口');
   assert.ok(
     view.images.some(image => image.source === 'qq' && image.size === 0)
   );

@@ -128,6 +128,20 @@
       </div>
       <div class="item" @click="addToPlaylist">添加到歌单</div>
       <div class="item" @click="copyLink">复制链接</div>
+      <div
+        v-if="extraContextMenuItem.includes('removeTrackFromQueue')"
+        class="item"
+        @click="removeFromQueue"
+      >
+        从队列中删除
+      </div>
+      <div
+        v-if="extraContextMenuItem.includes('removeTrackFromPlaylist')"
+        class="item"
+        @click="removeFromPlaylist"
+      >
+        从歌单中删除
+      </div>
     </ContextMenu>
   </section>
 </template>
@@ -146,11 +160,12 @@ export default {
     emptyText: { type: String, default: '暂无歌曲' },
     playable: { type: Boolean, default: false },
     showAlbum: { type: Boolean, default: true },
+    extraContextMenuItem: { type: Array, default: () => [] },
   },
   data() {
     return {
       rightClickedTrack: { id: '', name: '', ar: [], al: {} },
-      lastLikeStatusKey: '',
+      requestedLikeIds: [],
     };
   },
   computed: {
@@ -266,6 +281,16 @@ export default {
       if (current.source && current.source !== 'qq') return false;
       return String(current.id) === String(track.id);
     },
+    removeFromQueue() {
+      const track = this.rightClickedTrack;
+      if (!track || !track.id) return;
+      this.$emit('removeFromQueue', track);
+    },
+    removeFromPlaylist() {
+      const track = this.rightClickedTrack;
+      if (!track || !track.id) return;
+      this.$emit('removeFromPlaylist', track);
+    },
     copyLink() {
       const track = this.rightClickedTrack;
       if (!track || !track.id) return;
@@ -336,14 +361,17 @@ export default {
             .filter(id => id !== undefined && id !== null && id !== '')
             .map(String)
         ),
-      ].slice(0, 100);
-      if (!ids.length) return;
-      const key = ids.join(',');
-      if (key === this.lastLikeStatusKey) return;
-      this.lastLikeStatusKey = key;
-      Promise.resolve(this.$store.dispatch('checkQQLikedTracks', ids)).catch(
-        () => {}
-      );
+      ];
+      // 只补查尚未查过的曲目：分页追加后要把新增曲目补齐（provider 单次最多 100 个）
+      const pending = ids.filter(id => !this.requestedLikeIds.includes(id));
+      if (!pending.length) return;
+      for (let index = 0; index < pending.length; index += 100) {
+        const chunk = pending.slice(index, index + 100);
+        this.requestedLikeIds.push(...chunk);
+        Promise.resolve(
+          this.$store.dispatch('checkQQLikedTracks', chunk)
+        ).catch(() => {});
+      }
     },
   },
 };

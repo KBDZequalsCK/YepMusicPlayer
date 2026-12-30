@@ -4,32 +4,59 @@
       当前平台不支持该页面或来源不匹配
     </div>
     <div v-else-if="isQQ" class="qq-playlist">
-      <div class="qq-playlist-info">
-        <AppImage
-          class="qq-cover"
-          :class="{ clickable: qqTracks.length > 0 }"
-          :src="qqPlaylist.coverImgUrl || ''"
-          :size="0"
-          source="qq"
-          fallback="cover"
-          :lazy="false"
-          @click.native="playQQPlaylist"
+      <div class="playlist-info">
+        <Cover
+          :id="qqPlaylist.id"
+          :image-url="qqPlaylist.coverImgUrl || ''"
+          :show-play-button="true"
+          :always-show-shadow="true"
+          :click-cover-to-play="true"
+          :fixed-size="288"
+          type="playlist"
+          :cover-hover="false"
+          :play-button-size="18"
+          @click.right.native="openQQPlaylistMenu"
         />
-        <div class="qq-info">
-          <h1>{{ qqPlaylist.name || '' }}</h1>
-          <div class="qq-creator">{{ qqPlaylist.creator.nickname || '' }}</div>
-          <button
-            type="button"
-            class="qq-play-button"
-            :disabled="qqTracks.length === 0"
-            @click="playQQPlaylist"
-          >
-            播放
-          </button>
-          <div v-if="qqTrackCount !== null" class="qq-track-count">
-            {{ qqTrackCount }} 首
+        <div class="info">
+          <div class="title" @click.right="openQQPlaylistMenu">{{
+            qqPlaylist.name
+          }}</div>
+          <div class="artist">{{ qqPlaylist.creator.nickname || '' }}</div>
+          <div class="date-and-count">
+            {{ qqTrackCount === null ? '' : qqTrackCount }}
+            {{ $t('common.songs') }}
           </div>
-          <div class="qq-description">{{ qqPlaylist.description || '' }}</div>
+          <div class="description" @click="toggleFullDescription">
+            {{ qqPlaylist.description }}
+          </div>
+          <div class="buttons">
+            <ButtonTwoTone icon-class="play" @click.native="playQQPlaylist">
+              {{ $t('common.play') }}
+            </ButtonTwoTone>
+            <ButtonTwoTone
+              icon-class="more"
+              :icon-button="true"
+              :horizontal-padding="0"
+              color="grey"
+              @click.native="openQQPlaylistMenu"
+            >
+            </ButtonTwoTone>
+          </div>
+        </div>
+        <div v-if="displaySearchInPlaylist" class="search-box">
+          <div class="container" :class="{ active: inputFocus }">
+            <svg-icon icon-class="search" />
+            <div class="input">
+              <input
+                v-model.trim="inputSearchKeyWords"
+                v-focus
+                :placeholder="inputFocus ? '' : $t('playlist.search')"
+                @input="inputDebounce()"
+                @focus="inputFocus = true"
+                @blur="inputFocus = false"
+              />
+            </div>
+          </div>
         </div>
       </div>
       <div v-if="qqError" class="qq-status">
@@ -41,11 +68,26 @@
       </div>
       <ReadOnlyTrackList
         v-else
-        :tracks="qqTracks"
+        :tracks="qqFilteredTracks"
         :loading="qqLoading"
         :playable="true"
+        :extra-context-menu-item="
+          qqOwnPlaylist ? ['removeTrackFromPlaylist'] : []
+        "
         @play="playQQTrack"
+        @removeFromPlaylist="removeTrackFromQQPlaylist"
       />
+      <ContextMenu v-if="!qqError" ref="qqPlaylistMenu">
+        <div class="item" @click="searchInQQPlaylist">
+          {{ $t('contextMenu.searchInPlaylist') }}
+        </div>
+        <div v-if="qqOwnPlaylist" class="item" @click="editQQPlaylist">
+          编辑歌单信息
+        </div>
+        <div v-if="qqOwnPlaylist" class="item" @click="deleteQQPlaylist">
+          删除歌单
+        </div>
+      </ContextMenu>
     </div>
     <div
       v-if="
@@ -242,7 +284,7 @@
     </div>
 
     <Modal
-      v-if="!sourceMismatch && !isQQ"
+      v-if="!sourceMismatch"
       :show="showFullDescription"
       :close="toggleFullDescription"
       :show-footer="false"
@@ -274,6 +316,18 @@
         >删除歌单</div
       >
     </ContextMenu>
+
+    <ModalPlaylistInfo
+      :show="playlistInfoModal.show"
+      :title="playlistInfoModalTitle"
+      :confirm-text="playlistInfoModalConfirmText"
+      :initial-name="playlistInfoModal.name"
+      :initial-desc="playlistInfoModal.desc"
+      :saving="playlistInfoModal.saving"
+      :error-text="playlistInfoModal.error"
+      @close="closePlaylistInfoModal"
+      @submit="submitPlaylistInfo"
+    />
   </div>
 </template>
 
@@ -284,6 +338,8 @@ import {
   getPlaylistDetail,
   subscribePlaylist,
   deletePlaylist,
+  updatePlaylistName,
+  updatePlaylistDescription,
 } from '@/api/playlist';
 import { getTrackDetail } from '@/api/track';
 import { isAccountLoggedIn } from '@/utils/auth';
@@ -297,6 +353,7 @@ import TrackList from '@/components/TrackList.vue';
 import Cover from '@/components/Cover.vue';
 import AppImage from '@/components/AppImage.vue';
 import Modal from '@/components/Modal.vue';
+import ModalPlaylistInfo from '@/components/ModalPlaylistInfo.vue';
 import ReadOnlyTrackList from '@/components/ReadOnlyTrackList.vue';
 
 const specialPlaylist = {
@@ -481,6 +538,7 @@ export default {
     ButtonTwoTone,
     TrackList,
     Modal,
+    ModalPlaylistInfo,
     ContextMenu,
     ReadOnlyTrackList,
   },
@@ -503,6 +561,15 @@ export default {
         trackIds: [],
       },
       showFullDescription: false,
+      playlistInfoModal: {
+        show: false,
+        mode: 'edit',
+        source: 'netease',
+        name: '',
+        desc: '',
+        saving: false,
+        error: '',
+      },
       tracks: [],
       loadingMore: false,
       hasMore: false,
@@ -518,6 +585,7 @@ export default {
       ncmNeedsReload: false,
       qqPlaylist: emptyQQPlaylist(),
       qqTracks: [],
+      qqOwnPlaylist: null,
       qqLoading: false,
       lastQQLoadedAt: 0,
       lastRouteKey: '',
@@ -558,6 +626,35 @@ export default {
         this.playlist.creator.userId === this.data.user.userId &&
         this.playlist.id !== this.data.likedSongPlaylistID
       );
+    },
+    playlistInfoModalTitle() {
+      return this.playlistInfoModal.mode === 'create'
+        ? '新建歌单'
+        : '编辑歌单信息';
+    },
+    playlistInfoModalConfirmText() {
+      return this.playlistInfoModal.mode === 'create' ? '创建' : '保存';
+    },
+    qqFilteredTracks() {
+      // 与网易云共用同一套搜索词（inputSearchKeyWords → 防抖后落到 searchKeyWords）
+      const keyword = this.searchKeyWords.trim().toLowerCase();
+      if (!keyword) return this.qqTracks;
+      return this.qqTracks.filter(track => {
+        if (!track) return false;
+        const name = (track.name || '').toLowerCase();
+        const album = (
+          track.al && track.al.name ? track.al.name : ''
+        ).toLowerCase();
+        const artists = (track.ar || [])
+          .map(artist => (artist && artist.name ? artist.name : ''))
+          .join(' ')
+          .toLowerCase();
+        return (
+          name.includes(keyword) ||
+          album.includes(keyword) ||
+          artists.includes(keyword)
+        );
+      });
     },
     filteredTracks() {
       return this.tracks.filter(
@@ -634,11 +731,143 @@ export default {
   methods: {
     ...mapMutations(['appendTrackToPlayerList']),
     ...mapActions(['playFirstTrackOnList', 'playTrackOnListByID', 'showToast']),
+    // 判断当前 QQ 歌单是否本人自建（决定能否改名/删除/删歌）
+    async loadQQOwnership() {
+      this.qqOwnPlaylist = null;
+      try {
+        const response = await invokeProvider('qq', 'playlist.writable', {});
+        if (!response || !response.ok) return;
+        const rows = Array.isArray(response.data) ? response.data : [];
+        const target = String(this.routeId);
+        this.qqOwnPlaylist =
+          rows.find(
+            row =>
+              row && (String(row.id) === target || String(row.dirId) === target)
+          ) || null;
+      } catch (e) {
+        this.qqOwnPlaylist = null;
+      }
+    },
+    openQQPlaylistMenu(e) {
+      if (this.$refs.qqPlaylistMenu && this.qqOwnPlaylist) {
+        this.$refs.qqPlaylistMenu.openMenu(e);
+      }
+    },
+    searchInQQPlaylist() {
+      this.displaySearchInPlaylist = !this.displaySearchInPlaylist;
+      if (!this.displaySearchInPlaylist) {
+        this.searchKeyWords = '';
+        this.inputSearchKeyWords = '';
+      } else {
+        this.searchInputWidth = '172px';
+      }
+    },
+    editQQPlaylist() {
+      if (!this.qqOwnPlaylist) return;
+      this.playlistInfoModal = {
+        show: true,
+        mode: 'edit',
+        source: 'qq',
+        name: this.qqPlaylist.name || '',
+        desc: this.qqPlaylist.description || '',
+        saving: false,
+        error: '',
+      };
+    },
+    async submitQQPlaylistInfo(payload) {
+      if (!this.qqOwnPlaylist || this.playlistInfoModal.saving) return;
+      const name = (payload && payload.name) || '';
+      const desc = (payload && payload.desc) || '';
+      if (!name) {
+        this.playlistInfoModal = {
+          ...this.playlistInfoModal,
+          error: '歌单名称不能为空',
+        };
+        return;
+      }
+      this.playlistInfoModal = {
+        ...this.playlistInfoModal,
+        saving: true,
+        error: '',
+      };
+      try {
+        const response = await invokeProvider('qq', 'playlist.update', {
+          id: String(this.qqOwnPlaylist.dirId || this.qqOwnPlaylist.id),
+          name,
+          desc,
+        });
+        if (!response || !response.ok) {
+          throw new Error(
+            (response && response.error && response.error.code) || '修改失败'
+          );
+        }
+        this.qqPlaylist = {
+          ...this.qqPlaylist,
+          name,
+          description: desc,
+        };
+        this.closePlaylistInfoModal();
+        this.showToast('歌单信息已更新');
+      } catch (error) {
+        this.playlistInfoModal = {
+          ...this.playlistInfoModal,
+          saving: false,
+          error: (error && error.message) || '修改歌单信息失败，请稍后重试',
+        };
+      }
+    },
+    async deleteQQPlaylist() {
+      if (!this.qqOwnPlaylist) return;
+      const name = this.qqPlaylist.name || '该歌单';
+      if (typeof confirm === 'function') {
+        const confirmed = confirm(`确定要删除歌单 ${name}？`);
+        if (confirmed !== true) return;
+      }
+      try {
+        const response = await invokeProvider('qq', 'playlist.delete', {
+          id: String(this.qqOwnPlaylist.dirId || this.qqOwnPlaylist.id),
+        });
+        if (!response || !response.ok) {
+          throw new Error(
+            (response && response.error && response.error.code) || '删除失败'
+          );
+        }
+        this.showToast('歌单已删除');
+        this.$router.go(-1);
+      } catch (error) {
+        this.showToast((error && error.message) || '删除歌单失败，请稍后重试');
+      }
+    },
+    async removeTrackFromQQPlaylist(track) {
+      if (!this.qqOwnPlaylist || !track) return;
+      try {
+        const response = await invokeProvider('qq', 'playlist.removeTrack', {
+          playlistId: String(this.qqOwnPlaylist.dirId || this.qqOwnPlaylist.id),
+          id: String(track.id),
+        });
+        if (!response || !response.ok) {
+          throw new Error(
+            (response && response.error && response.error.code) || '删除失败'
+          );
+        }
+        this.qqTracks = this.qqTracks.filter(item => item.id !== track.id);
+        this.showToast('已从歌单中删除');
+      } catch (error) {
+        this.showToast(
+          (error && error.message) || '从歌单中删除失败，请稍后重试'
+        );
+      }
+    },
     playQQTrack(track) {
-      this.$store.state.player.playQQTrack(track, this.qqTracks, this.routeId);
+      // 过滤后起播时队列用当前展示的列表，避免播放到被过滤掉的曲目
+      this.$store.state.player.playQQTrack(
+        track,
+        this.qqFilteredTracks,
+        this.routeId
+      );
     },
     playQQPlaylist() {
-      const tracks = this.qqTracks;
+      const tracks = this.qqFilteredTracks;
       if (!Array.isArray(tracks) || tracks.length === 0) return;
       this.$store.state.player.playQQTrack(tracks[0], tracks, this.routeId);
     },
@@ -813,6 +1042,8 @@ export default {
       }
       // 全部批次成功后才一次性提交；trackIds 非空按首个出现顺序去重
       this.qqPlaylist = data.playlist;
+      // 本人自建歌单才允许改名/删除/删歌
+      this.loadQQOwnership();
       this.qqTracks = trackIds.length
         ? orderedIds.map(id => byId.get(id))
         : allTracks;
@@ -945,7 +1176,90 @@ export default {
       }
     },
     editPlaylist() {
-      nativeAlert('此功能开发中');
+      if (!isAccountLoggedIn()) {
+        this.showToast(locale.t('toast.needToLogin'));
+        return;
+      }
+      this.playlistInfoModal = {
+        show: true,
+        mode: 'edit',
+        source: 'netease',
+        name: this.playlist.name || '',
+        desc: this.playlist.description || '',
+        saving: false,
+        error: '',
+      };
+    },
+    closePlaylistInfoModal() {
+      this.playlistInfoModal = {
+        ...this.playlistInfoModal,
+        show: false,
+        saving: false,
+        error: '',
+      };
+    },
+    submitPlaylistInfo(payload) {
+      if (this.playlistInfoModal.source === 'qq') {
+        return this.submitQQPlaylistInfo(payload);
+      }
+      return this.submitNCMPlaylistInfo(payload);
+    },
+    async submitNCMPlaylistInfo(payload) {
+      if (this.playlistInfoModal.saving) return;
+      const name = (payload && payload.name) || '';
+      const desc = (payload && payload.desc) || '';
+      if (!name) {
+        this.playlistInfoModal = {
+          ...this.playlistInfoModal,
+          error: '歌单名称不能为空',
+        };
+        return;
+      }
+      this.playlistInfoModal = {
+        ...this.playlistInfoModal,
+        saving: true,
+        error: '',
+      };
+      try {
+        const nameRes = await updatePlaylistName({
+          id: this.playlist.id,
+          name,
+        });
+        const nameCode =
+          nameRes && (nameRes.code || (nameRes.body && nameRes.body.code));
+        if (Number(nameCode) !== 200) {
+          throw new Error(
+            (nameRes && (nameRes.message || nameRes.msg)) || '修改歌单名称失败'
+          );
+        }
+        if (desc !== (this.playlist.description || '')) {
+          const descRes = await updatePlaylistDescription({
+            id: this.playlist.id,
+            desc,
+          });
+          const descCode =
+            descRes && (descRes.code || (descRes.body && descRes.body.code));
+          if (Number(descCode) !== 200) {
+            throw new Error(
+              (descRes && (descRes.message || descRes.msg)) ||
+                '修改歌单简介失败'
+            );
+          }
+        }
+        this.playlist = {
+          ...this.playlist,
+          name,
+          description: desc,
+        };
+        this.closePlaylistInfoModal();
+        this.showToast('歌单信息已更新');
+      } catch (error) {
+        this.playlistInfoModal = {
+          ...this.playlistInfoModal,
+          saving: false,
+          error: (error && error.message) || '修改歌单信息失败，请稍后重试',
+        };
+      }
     },
     searchInPlaylist() {
       this.displaySearchInPlaylist =
@@ -1392,57 +1706,6 @@ export default {
   margin-top: 12px;
   font-size: 13px;
   font-weight: 600;
-}
-
-.qq-playlist-info {
-  display: flex;
-  margin-bottom: 48px;
-
-  .qq-cover {
-    width: 288px;
-    height: 288px;
-    border-radius: 12px;
-
-    &.clickable {
-      cursor: pointer;
-    }
-  }
-
-  .qq-info {
-    margin-left: 56px;
-    color: var(--color-text);
-
-    h1 {
-      font-size: 36px;
-    }
-
-    .qq-creator {
-      margin-top: 24px;
-      font-size: 18px;
-    }
-
-    .qq-play-button {
-      margin-top: 16px;
-      padding: 6px 20px;
-      border-radius: 16px;
-      background: var(--color-primary);
-      color: #fff;
-      font-size: 13px;
-      cursor: pointer;
-
-      &:disabled {
-        opacity: 0.5;
-        cursor: default;
-      }
-    }
-
-    .qq-track-count,
-    .qq-description {
-      margin-top: 12px;
-      font-size: 14px;
-      opacity: 0.68;
-    }
-  }
 }
 
 .load-more {

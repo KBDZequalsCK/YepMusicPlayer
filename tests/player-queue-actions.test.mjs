@@ -262,6 +262,48 @@ test('网易云下一首播放：写入 _playNextList 立即持久化并可被�
   assert.deepEqual(plain(player.playNextList), []);
 });
 
+test('QQ 队列移除：删掉指定曲目并修正 _qqCurrent 与 _list，正在播放的曲目不可删', async () => {
+  const { player, storage } = await loadPlayer();
+  setupQQQueue(player);
+  assert.equal(player.removeQQTrackFromQueue(2), true);
+  assert.deepEqual(plain(player._qqQueue.map(t => t.id)), ['q1', 'q2']);
+  assert.deepEqual(plain(player._list), ['q1', 'q2']);
+  assert.equal(player.currentTrack.id, 'q1', '删除不应切歌');
+  const saved = JSON.parse(storage.get('player'));
+  assert.deepEqual(plain(saved._qqQueue.map(t => t.id)), ['q1', 'q2']);
+
+  // 正在播放的那首不可移除
+  assert.equal(player.removeQQTrackFromQueue(0), false);
+  assert.equal(player._qqQueue.length, 2);
+
+  // 删除当前曲之前的条目要同步下移 _qqCurrent
+  player._qqCurrent = 1;
+  player._current = 1;
+  assert.equal(player.removeQQTrackFromQueue(0), true);
+  assert.equal(player._qqCurrent, 0);
+  assert.deepEqual(plain(player._list), ['q2']);
+
+  // 越界与非 QQ 队列都必须拒绝
+  assert.equal(player.removeQQTrackFromQueue(99), false);
+  assert.equal(player.removeQQTrackFromQueue(-1), false);
+});
+
+test('QQ 队列清空后续：只保留当前曲及其之前的部分', async () => {
+  const { player, storage } = await loadPlayer();
+  setupQQQueue(player);
+  player._qqCurrent = 1;
+  player._current = 1;
+  assert.equal(player.clearQQQueueAfterCurrent(), true);
+  assert.deepEqual(plain(player._qqQueue.map(t => t.id)), ['q1', 'q2']);
+  assert.deepEqual(plain(player._list), ['q1', 'q2']);
+  assert.equal(player.currentTrack.id, 'q1');
+  const saved = JSON.parse(storage.get('player'));
+  assert.equal(saved._qqQueue.length, 2);
+
+  // 已经没有后续曲目时无需再清
+  assert.equal(player.clearQQQueueAfterCurrent(), false);
+});
+
 test('QQ 加入当前播放列表：追加进 _qqQueue 与 _list、不打断当前曲且持久化', async () => {
   const { player, storage } = await loadPlayer();
   setupQQQueue(player);

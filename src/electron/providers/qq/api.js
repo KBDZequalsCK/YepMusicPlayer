@@ -14,9 +14,18 @@ const TRACK_DETAIL_KEY = 'music.pf_song_detail_svr';
 const VKEY_KEY = 'vkey.GetVkeyServer';
 const LYRIC_KEY = 'music.musichallSong.PlayLyricInfo';
 const PLAYLIST_WRITE_KEY = 'music.musicasset.PlaylistDetailWrite';
+const PLAYLIST_BASE_WRITE_KEY = 'music.musicasset.PlaylistBaseWrite';
 const SONG_FAV_KEY = 'music.musicasset.SongFavRead';
 const SONG_FAV_DIR_ID = 201;
 const DUPLICATE_WRITE_CODES = new Set([80092, 200105]);
+// QQ 音质档位 → 上游 filename 模板（按可用性从高到低逐档尝试）
+// 实测：上游 vkey 只会给“请求列表里排第一且自己有的”那个文件签发 purl，
+// 高档位不可用时同请求里的低档位也会拿不到地址，所以必须一档一档单独请求。
+const QUALITY_FILE_NAMES = Object.freeze({
+  standard: ['M500{fileMid}.mp3', 'C400{fileMid}.m4a'],
+  higher: ['M800{fileMid}.mp3', 'M500{fileMid}.mp3'],
+  flac: ['F000{fileMid}.flac', 'M800{fileMid}.mp3', 'M500{fileMid}.mp3'],
+});
 // 公开网页 CGI：专辑详情 / 歌手专辑列表（游客可读，不写 qq.json）
 const ALBUM_INFO_URL = 'https://c.y.qq.com/v8/fcg-bin/fcg_v8_album_info_cp.fcg';
 const SINGER_ALBUM_URL =
@@ -753,6 +762,101 @@ export function createQQApi(options = {}) {
     };
   }
 
+  // 取播放地址：已登录走持久会话，未登录走 PC 签名游客通道
+  async function requestVkey(songMid, fileNames) {
+    if (read('qq').state === 'logged_in') {
+      const { response } = await request(uin => ({
+        req_0: {
+          module: VKEY_KEY,
+          method: 'CgiGetVkey',
+          param: {
+            guid: String(Date.now()),
+            songmid: [songMid],
+            songtype: [0],
+            // QQ 的 songmid 用于授权，实际文件名必须使用 file.media_mid。
+            // 两者不同；用 songmid 会拿到存在但 404 的伪地址。
+            filename: fileNames,
+            uin,
+            loginflag: 1,
+            platform: '20',
+          },
+        },
+      }));
+      return moduleData(response, 'req_0');
+    }
+    try {
+      return await zzcPost(
+        getGuestClient(),
+        VKEY_KEY,
+        'CgiGetVkey',
+        {
+          guid: String(Date.now()),
+          songmid: [songMid],
+          songtype: [0],
+          filename: fileNames,
+          uin: '0',
+          loginflag: 1,
+          platform: '20',
+        },
+        '0'
+      );
+    } catch (error) {
+      if (
+        error &&
+        (error.code === ERROR_CODES.RATE_LIMITED ||
+          error.code === ERROR_CODES.UPSTREAM_ERROR)
+      ) {
+        throw error;
+      }
+      throw providerError(ERROR_CODES.NETWORK_ERROR, 'QQ 播放地址请求网络异常');
+    }
+  }
+
+  // 自建歌单写通道（musicu.fcg 普通通道）：AddPlaylist / EditPlaylist / DelPlaylist 已实测可用
+  async function playlistBaseWrite(method, param) {
+    const { response } = await request({
+      req_0: {
+        module: PLAYLIST_BASE_WRITE_KEY,
+        method,
+        param,
+      },
+    });
+    const data = moduleData(response, 'req_0');
+    const retCode =
+      data.retCode !== undefined && data.retCode !== null
+        ? Number(data.retCode)
+        : NaN;
+    if (!Number.isFinite(retCode)) {
+      throw providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 歌单写入结果未确认');
+    }
+    if (retCode === 0) return { duplicate: false, data };
+    if (DUPLICATE_WRITE_CODES.has(retCode)) return { duplicate: true, data };
+    throwUpstreamWriteCode(retCode);
+  }
+
+  // 把外部传入的歌单标识（tid / dirId / 数字）解析成本人自建歌单的 dirId
+  async function resolveOwnedDirId(playlistId) {
+    const targetKey = text(playlistId).trim();
+    if (!targetKey) {
+      throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 歌单参数不合法');
+    }
+    const rows = await fetchOwnedPlaylistRows();
+    const matched = rows.find(row => {
+      if (!row) return false;
+      const publicId = firstText(row.tid, row.dissid, row.id);
+      return publicId === targetKey || String(row.dirId) === targetKey;
+    });
+    const dirId = matched ? Number(matched.dirId) : NaN;
+    if (!matched || !Number.isSafeInteger(dirId) || dirId <= 0) {
+      throw providerError(
+        ERROR_CODES.UPSTREAM_ERROR,
+        'QQ 目标歌单不在当前账号自建歌单中或不可写'
+      );
+    }
+    const tid = Number(firstText(matched.tid, matched.dissid, matched.id));
+    return { dirId, tid: Number.isSafeInteger(tid) ? tid : 0 };
+  }
+
   return {
     albumDetail,
     artistDetail,
@@ -1098,30 +1202,100 @@ export function createQQApi(options = {}) {
       );
     },
     async trackDetail(ids) {
-      const songIds = Array.isArray(ids) ? ids.map(String) : [];
-      if (songIds.length === 0 || songIds.length > 100) {
+      if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100) {
         throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 曲目参数不合法');
       }
-      const { response } = await request({
-        req_0: {
-          module: TRACK_DETAIL_KEY,
-          method: 'get_song_detail_yqq',
-          param: { songinfo: songIds.map(songMid => ({ song_mid: songMid })) },
-        },
-      });
-      const data = moduleData(response, 'req_0');
-      const detail = data.track_info || data;
-      const songinfo = Array.isArray(detail.songinfo)
-        ? detail.songinfo
-        : Array.isArray(detail.song_list)
-        ? detail.song_list
-        : null;
-      if (!songinfo) {
-        throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 曲目响应结构异常');
+      const songIds = [];
+      const seen = new Set();
+      for (const value of ids) {
+        if (value === null || value === undefined) continue;
+        const songMid = String(value).trim();
+        if (!songMid || seen.has(songMid)) continue;
+        seen.add(songMid);
+        songIds.push(songMid);
       }
-      return mapTrackList(songinfo);
+      if (songIds.length === 0) return { tracks: [] };
+
+      async function fetchOne(songMid) {
+        const { response } = await request(
+          {
+            req_0: {
+              module: TRACK_DETAIL_KEY,
+              method: 'get_song_detail_yqq',
+              param: { song_mid: songMid, song_type: 0 },
+            },
+          },
+          { allowGuest: true }
+        );
+        const data = moduleData(response, 'req_0');
+        const trackInfo = data.track_info;
+        if (
+          !trackInfo ||
+          typeof trackInfo !== 'object' ||
+          Array.isArray(trackInfo)
+        ) {
+          throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 曲目响应结构异常');
+        }
+        const rawTrack = Array.isArray(trackInfo.songinfo)
+          ? trackInfo.songinfo[0]
+          : trackInfo;
+        if (
+          !rawTrack ||
+          typeof rawTrack !== 'object' ||
+          Array.isArray(rawTrack)
+        ) {
+          throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 曲目响应结构异常');
+        }
+        return mapTrack({
+          ...rawTrack,
+          songmid: firstText(rawTrack.songmid, rawTrack.mid) || songMid,
+        });
+      }
+
+      // 单个 mid 失败不影响其它曲目：全部失败才抛首个错误；限流/会话过期为全局信号，停止派发新请求
+      const results = new Array(songIds.length);
+      const errors = new Array(songIds.length);
+      let cursor = 0;
+      let fatalError = null;
+      const worker = async () => {
+        while (cursor < songIds.length && !fatalError) {
+          const index = cursor;
+          cursor += 1;
+          try {
+            results[index] = await fetchOne(songIds[index]);
+          } catch (error) {
+            const mapped =
+              error &&
+              typeof error.code === 'string' &&
+              Object.prototype.hasOwnProperty.call(ERROR_CODES, error.code)
+                ? error
+                : providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 曲目请求失败');
+            errors[index] = mapped;
+            if (
+              mapped.code === ERROR_CODES.RATE_LIMITED ||
+              mapped.code === ERROR_CODES.SESSION_EXPIRED
+            ) {
+              fatalError = mapped;
+            }
+          }
+        }
+      };
+      const workers = [];
+      for (let i = 0; i < Math.min(4, songIds.length); i += 1) {
+        workers.push(worker());
+      }
+      await Promise.all(workers);
+      if (fatalError) throw fatalError;
+      const tracks = results.filter(Boolean);
+      if (tracks.length === 0) {
+        throw (
+          errors.find(Boolean) ||
+          providerError(ERROR_CODES.UPSTREAM_ERROR, 'QQ 曲目请求失败')
+        );
+      }
+      return { tracks };
     },
-    async trackPlayUrl(id, mediaMid) {
+    async trackPlayUrl(id, mediaMid, quality) {
       const songMid = String(id || '').trim();
       if (!songMid)
         throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 曲目参数不合法');
@@ -1129,67 +1303,50 @@ export function createQQApi(options = {}) {
       if (!/^[A-Za-z0-9]+$/.test(fileMid)) {
         throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 音频文件标识不合法');
       }
-      let data;
-      if (read('qq').state === 'logged_in') {
-        // 已登录：沿用持久会话请求，保留会员/登录权限
-        const { response } = await request(uin => ({
-          req_0: {
-            module: VKEY_KEY,
-            method: 'CgiGetVkey',
-            param: {
-              guid: String(Date.now()),
-              songmid: [songMid],
-              songtype: [0],
-              // QQ 的 songmid 用于授权，实际文件名必须使用 file.media_mid。
-              // 两者不同；用 songmid 会拿到存在但 404 的伪地址。
-              filename: [`M500${fileMid}.mp3`, `C400${fileMid}.m4a`],
-              uin,
-              loginflag: 1,
-              platform: '20',
-            },
-          },
-        }));
-        data = moduleData(response, 'req_0');
-      } else {
-        // 未登录：走 PC 签名协议取游客免费曲目音源（VIP/付费曲上游返回空 purl）
+      const templates =
+        QUALITY_FILE_NAMES[quality] || QUALITY_FILE_NAMES.standard;
+      let lastError = null;
+      for (const template of templates) {
+        const fileNames = [template.replace('{fileMid}', fileMid)];
+        let data;
         try {
-          data = await zzcPost(
-            getGuestClient(),
-            VKEY_KEY,
-            'CgiGetVkey',
-            {
-              guid: String(Date.now()),
-              songmid: [songMid],
-              songtype: [0],
-              filename: [`M500${fileMid}.mp3`, `C400${fileMid}.m4a`],
-              uin: '0',
-              loginflag: 1,
-              platform: '20',
-            },
-            '0'
-          );
+          data = await requestVkey(songMid, fileNames);
         } catch (error) {
+          // 限流 / 会话过期等全局错误直接抛出，不继续降级
           if (
             error &&
             (error.code === ERROR_CODES.RATE_LIMITED ||
-              error.code === ERROR_CODES.UPSTREAM_ERROR)
+              error.code === ERROR_CODES.SESSION_EXPIRED ||
+              error.code === ERROR_CODES.NETWORK_ERROR)
           ) {
             throw error;
           }
-          throw providerError(
-            ERROR_CODES.NETWORK_ERROR,
-            'QQ 播放地址请求网络异常'
-          );
+          lastError = error;
+          continue;
         }
+        const infos = Array.isArray(data.midurlinfo) ? data.midurlinfo : [];
+        const prefix = Array.isArray(data.sip) ? data.sip[0] : '';
+        const info =
+          fileNames
+            .map(name =>
+              infos.find(
+                item => item && firstText(item.purl) && item.filename === name
+              )
+            )
+            .find(Boolean) || infos.find(item => firstText(item && item.purl));
+        const purl = firstText(info && info.purl);
+        if (purl && prefix) {
+          return { url: `${prefix}${purl}`.replace(/^http:/, 'https:') };
+        }
+        lastError = providerError(
+          ERROR_CODES.NO_PLAY_URL,
+          'QQ 曲目暂无可用播放地址'
+        );
       }
-      const infos = Array.isArray(data.midurlinfo) ? data.midurlinfo : [];
-      const prefix = Array.isArray(data.sip) ? data.sip[0] : '';
-      const info = infos.find(item => firstText(item && item.purl));
-      const purl = firstText(info && info.purl);
-      if (!purl || !prefix) {
-        throw providerError(ERROR_CODES.NO_PLAY_URL, 'QQ 曲目暂无可用播放地址');
-      }
-      return { url: `${prefix}${purl}`.replace(/^http:/, 'https:') };
+      throw (
+        lastError ||
+        providerError(ERROR_CODES.NO_PLAY_URL, 'QQ 曲目暂无可用播放地址')
+      );
     },
     async trackLyric(id) {
       const songMid = String(id || '').trim();
@@ -1296,6 +1453,96 @@ export function createQQApi(options = {}) {
         });
       }
       return list;
+    },
+    async playlistCreate(name, desc) {
+      const dirName = text(name).trim();
+      if (!dirName) {
+        throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 歌单名称不合法');
+      }
+      const dirDesc = text(desc).trim();
+      const { data } = await playlistBaseWrite('AddPlaylist', {
+        dirName,
+        ...(dirDesc ? { dirDesc } : {}),
+      });
+      const result = (data && data.result) || {};
+      const dirId = Number(result.dirId);
+      const tid = Number(result.tid);
+      if (!Number.isSafeInteger(dirId) || dirId <= 0) {
+        throw providerError(
+          ERROR_CODES.UPSTREAM_ERROR,
+          'QQ 歌单创建结果未确认'
+        );
+      }
+      // id/tid 用字符串，与 playlist.writable 返回的公开 id 形态一致
+      const publicId = String(
+        Number.isSafeInteger(tid) && tid > 0 ? tid : dirId
+      );
+      return {
+        id: publicId,
+        dirId,
+        tid: publicId,
+        name: dirName,
+      };
+    },
+    async playlistUpdate(playlistId, name, desc) {
+      const dirName = text(name).trim();
+      if (!dirName) {
+        throw providerError(ERROR_CODES.PARSE_ERROR, 'QQ 歌单名称不合法');
+      }
+      const { dirId } = await resolveOwnedDirId(playlistId);
+      const dirDesc = text(desc).trim();
+      // mask：1=名称、2=简介（实测 mask=1|2 生效）
+      const mask = dirDesc ? 3 : 1;
+      await playlistBaseWrite('EditPlaylist', {
+        dirId,
+        mask,
+        dirNewName: dirName,
+        ...(dirDesc ? { dirNewDesc: dirDesc } : {}),
+      });
+      // 上游普通通道返回的中文是 GBK，不能直接透传，这里用自己发出的名称
+      return {
+        id: String(dirId),
+        dirId,
+        name: dirName,
+      };
+    },
+    async playlistDelete(playlistId) {
+      const { dirId } = await resolveOwnedDirId(playlistId);
+      await playlistBaseWrite('DelPlaylist', { dirId });
+      return { id: String(dirId), dirId };
+    },
+    async playlistRemoveTrack(playlistId, id) {
+      const songMid = normalizeWriteSongMid(id);
+      const { dirId, tid } = await resolveOwnedDirId(playlistId);
+      const songId = await resolveNumericSongId(songMid);
+      const { response } = await request({
+        req_0: {
+          module: PLAYLIST_WRITE_KEY,
+          method: 'DelSonglist',
+          param: {
+            dirId,
+            ...(tid ? { tid } : {}),
+            bFmtUtf8: true,
+            v_songInfo: [{ songId, songType: 0 }],
+          },
+        },
+      });
+      const data = moduleData(response, 'req_0');
+      const retCode =
+        data.retCode !== undefined && data.retCode !== null
+          ? Number(data.retCode)
+          : NaN;
+      if (!Number.isFinite(retCode)) {
+        throw providerError(
+          ERROR_CODES.UPSTREAM_ERROR,
+          'QQ 歌单删歌结果未确认'
+        );
+      }
+      // 重复删除上游同样返回 80092/200105，按幂等成功处理
+      if (retCode !== 0 && !DUPLICATE_WRITE_CODES.has(retCode)) {
+        throwUpstreamWriteCode(retCode);
+      }
+      return { playlistId: String(dirId), id: songMid };
     },
     async playlistAddTrack(playlistId, id) {
       const targetKey = text(playlistId).trim();

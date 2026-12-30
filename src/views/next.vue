@@ -1,11 +1,21 @@
 <template>
   <div class="next-tracks">
     <template v-if="player.isQQQueue">
-      <h1>{{ $t('next.nowPlaying') }}</h1>
+      <h1>
+        {{ $t('next.nowPlaying') }}
+        <button
+          v-show="qqQueueAfterCurrent.length > 0"
+          @click="clearQQQueueAfterCurrent"
+        >
+          清除后续队列
+        </button>
+      </h1>
       <ReadOnlyTrackList
         :tracks="player.qqQueue"
         :playable="true"
+        :extra-context-menu-item="['removeTrackFromQueue']"
         @play="playQQTrack"
+        @removeFromQueue="removeQQTrackFromQueue"
       />
     </template>
     <template v-else>
@@ -84,6 +94,11 @@ export default {
         return this.tracks.find(t => t.id === tid);
       });
     },
+    qqQueueAfterCurrent() {
+      const queue = this.player.qqQueue || [];
+      const current = this.player.current || 0;
+      return queue.slice(current + 1);
+    },
   },
   watch: {
     currentTrack() {
@@ -108,6 +123,15 @@ export default {
         this.player.qqQueue,
         this.player.playlistSource.id
       );
+    },
+    removeQQTrackFromQueue(track) {
+      const queue = this.player.qqQueue || [];
+      const index = queue.findIndex(item => item && item.id === track.id);
+      if (index < 0) return;
+      this.player.removeQQTrackFromQueue(index);
+    },
+    clearQQQueueAfterCurrent() {
+      this.player.clearQQQueueAfterCurrent();
     },
     loadTracks() {
       if (this.player.isQQQueue) return;

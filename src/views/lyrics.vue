@@ -619,7 +619,12 @@ export default {
         }).then(result => {
           if (!isCurrentRequest()) return false;
           const lyric = result.ok ? result.data?.lyric || '' : '';
-          const parsed = lyric ? lyricParser({ lrc: { lyric } }) : null;
+          // QQ 的 trans 是与歌词同时间轴的翻译 LRC，按 rawTime 与主歌词合并
+          const trans = result.ok ? result.data?.trans || '' : '';
+          const parsed =
+            lyric || trans
+              ? lyricParser({ lrc: { lyric }, tlyric: { lyric: trans } })
+              : null;
           if (!parsed) {
             this.lyric = [];
             this.tlyric = [];
@@ -629,7 +634,7 @@ export default {
           this.lyric = parsed.lyric || [];
           this.tlyric = parsed.tlyric || [];
           this.romalyric = parsed.romalyric || [];
-          this.lyricType = this.lyric.length
+          this.lyricType = this.tlyric.length
             ? 'translation'
             : 'romaPronunciation';
           return this.lyric.length > 0;

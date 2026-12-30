@@ -492,6 +492,39 @@ test('网易云在途时 deactivated 丢弃响应，同 keywords activated 后�
   assert.equal(h.page.artists.length, 1);
 });
 
+test('QQ 搜索分页：加载更多按 offset 续取、合并去重并按总数判断是否还有下一页', async () => {
+  const h = await setup({ activeSource: 'qq', keywords: '周杰伦' });
+  h.component.created.call(h.page);
+  await flush();
+  await h.settle(0, ok([qqTrack(1), qqTrack(2)], 4));
+  assert.equal(h.page.qqTracks.length, 2);
+  assert.equal(h.page.qqOffset, 2);
+  assert.equal(h.page.qqHasMore, true);
+
+  h.page.loadMoreQQ();
+  await flush();
+  assert.equal(h.calls.provider.length, 2);
+  assert.deepEqual(plain(h.calls.provider[1]), {
+    source: 'qq',
+    action: 'search.tracks',
+    params: { keywords: '周杰伦', limit: 50, offset: 2 },
+  });
+  // 上游翻页可能重复同一条，合并时按 id 去重
+  await h.settle(1, ok([qqTrack(2), qqTrack(3)], 4));
+  assert.deepEqual(plain(h.page.qqTracks.map(track => track.id)), [
+    '1',
+    '2',
+    '3',
+  ]);
+  assert.equal(h.page.qqOffset, 4);
+  assert.equal(h.page.qqHasMore, false);
+
+  // 已经没有下一页时不再发请求
+  h.page.loadMoreQQ();
+  await flush();
+  assert.equal(h.calls.provider.length, 2);
+});
+
 test('QQ 在途时 deactivated 丢弃响应，activated 只补发 1 次 search.tracks', async () => {
   const h = await setup({ activeSource: 'qq', keywords: '周杰伦' });
   h.component.created.call(h.page);

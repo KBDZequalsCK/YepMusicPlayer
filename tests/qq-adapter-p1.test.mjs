@@ -1067,9 +1067,10 @@ async function run() {
         code: 0,
         data: {
           track_info: {
-            songinfo: [
-              { songmid: 'song-1', songname: '第一首', interval: 180 },
-            ],
+            id: 1001,
+            mid: 'song-1',
+            name: '第一首',
+            interval: 180,
           },
         },
       },
@@ -1083,6 +1084,10 @@ async function run() {
     loggedIn.calls[12].data.req_0.module,
     'music.pf_song_detail_svr'
   );
+  assert.deepEqual(loggedIn.calls[12].data.req_0.param, {
+    song_mid: 'song-1',
+    song_type: 0,
+  });
 
   loggedIn.queue.push({
     status: 200,
@@ -1571,9 +1576,10 @@ async function run() {
     /^https:\/\/audio\.qq\.test\/C400syntheticmedia\.m4a/
   );
   assert.equal(play.calls[0].data.req_0.param.songmid[0], 'synthetic');
+  // 上游 vkey 只给“请求列表里排第一且自己有的”文件签发 purl，
+  // 因此音质按档位逐个请求：这里第一档是 M500。
   assert.deepEqual(play.calls[0].data.req_0.param.filename, [
     'M500syntheticmedia.mp3',
-    'C400syntheticmedia.m4a',
   ]);
   assert.equal(play.calls[0].data.req_0.param.uin, '123456');
   console.log('PASS 生命周期：同步三态、logout 幂等清本地、播放请求遵守登录态');
@@ -1706,7 +1712,6 @@ async function run() {
   for (const [action, params] of [
     ['playlist.list', { limit: 20 }],
     ['user.profile', {}],
-    ['track.detail', { ids: ['qqsongmid'] }],
   ]) {
     await expectCode(
       guest.adapter.invoke(action, params),
@@ -1725,6 +1730,44 @@ async function run() {
   );
   assert.equal(fs.readFileSync(sessionFile(), 'utf8'), beforeGuestBytes);
   assert.equal(sessionFileExistsNonEmpty(), true);
+
+  // track.detail 只读游客可用：复用同一个 autoPersist:false 内存 guest client，uin='0'，不改 qq.json
+  guest.queue.push(
+    {
+      status: 200,
+      data: {
+        req_0: {
+          code: 0,
+          data: { track_info: { id: 11, mid: 'qqsongmid1', name: '游客曲1' } },
+        },
+      },
+    },
+    {
+      status: 200,
+      data: {
+        req_0: {
+          code: 0,
+          data: { track_info: { id: 12, mid: 'qqsongmid2', name: '游客曲2' } },
+        },
+      },
+    }
+  );
+  const guestDetail = await guest.adapter.invoke('track.detail', {
+    ids: ['qqsongmid1', 'qqsongmid2'],
+  });
+  assert.deepEqual(
+    guestDetail.tracks.map(t => t.id),
+    ['qqsongmid1', 'qqsongmid2']
+  );
+  for (const call of guest.calls.slice(callsBeforeProtected + 1)) {
+    assert.equal(call.data.comm.uin, '0');
+    assert.deepEqual(call.data.req_0.param.song_type, 0);
+  }
+  assert.equal(
+    guest.clientOptions.filter(o => o && o.autoPersist === false).length,
+    1
+  );
+  assert.equal(fs.readFileSync(sessionFile(), 'utf8'), beforeGuestBytes);
 
   // 游客免费曲播放地址（zzcSign PC 协议）：有 purl 返回 https 链接，VIP 空 purl 抛 NO_PLAY_URL，会话文件零改动
   const guestPlayOk = adapterWith([
@@ -1753,7 +1796,20 @@ async function run() {
   assert.equal(guestPlayOk.calls[0].data.comm.uin, '0');
   assert.equal(guestPlayOk.clientOptions[0]?.autoPersist, false);
 
+  // 音质按档位逐个请求：standard 档先 M500 再 C400，两档都空才判无可用地址
   const guestPlayVip = adapterWith([
+    {
+      status: 200,
+      data: {
+        'vkey.GetVkeyServer': {
+          code: 0,
+          data: {
+            sip: ['http://aqqmusic.tc.qq.com/'],
+            midurlinfo: [{ purl: '' }],
+          },
+        },
+      },
+    },
     {
       status: 200,
       data: {

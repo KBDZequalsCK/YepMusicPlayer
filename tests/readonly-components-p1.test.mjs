@@ -121,7 +121,11 @@ const playlistComponent = await loadComponent(
 
 test('静态扫描：歌曲列表支持双击播放、右键菜单与喜欢/歌单交互且不碰网易云接口；歌单网格保持只读', () => {
   for (const { source } of [trackComponent, playlistComponent]) {
-    assert.doesNotMatch(source, /\$emit\(\s*['"](?!play['"])/);
+    // 只允许向上抛 play（双击播放）、removeFromQueue（队列页移除）、removeFromPlaylist（歌单页删歌）
+    assert.doesNotMatch(
+      source,
+      /\$emit\(\s*['"](?!play['"]|removeFromQueue['"]|removeFromPlaylist['"])/
+    );
     assert.doesNotMatch(source, /import\s+.*(?:TrackList|Cover|Player|Dexie)/);
     if (source === trackComponent.source) {
       assert.match(source, /@dblclick="playable && \$emit\('play', track\)"/);

@@ -101,6 +101,11 @@
         title="双击播放（免费曲目可直接播放，VIP/付费曲目需登录 QQ）"
         @play="playQQTrackInSearch"
       />
+      <div v-if="!qqError && qqHasMore" class="qq-load-more">
+        <button type="button" :disabled="qqLoadingMore" @click="loadMoreQQ">
+          {{ qqLoadingMore ? '加载中...' : '加载更多' }}
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -130,6 +135,7 @@ const QQ_ERROR_MESSAGES = {
   UNSUPPORTED: 'QQ音乐暂不支持该操作',
 };
 const QQ_ERROR_FALLBACK = '搜索失败，请稍后再试';
+const QQ_SEARCH_PAGE_SIZE = 50;
 
 export default {
   name: 'Search',
@@ -154,6 +160,9 @@ export default {
       qqTracks: [],
       qqTotal: null,
       qqLoading: false,
+      qqLoadingMore: false,
+      qqOffset: 0,
+      qqHasMore: false,
       qqError: '',
       qqExpired: false,
     };
@@ -368,6 +377,9 @@ export default {
       this.qqTracks = [];
       this.qqTotal = null;
       this.qqLoading = false;
+      this.qqLoadingMore = false;
+      this.qqOffset = 0;
+      this.qqHasMore = false;
       this.qqError = '';
       this.qqExpired = false;
     },
@@ -381,7 +393,7 @@ export default {
         // invokeProvider 契约永不 reject；trim/limit/offset 合法性由 A2 registry 校验
         response = await invokeProvider('qq', 'search.tracks', {
           keywords: this.keywords,
-          limit: 50,
+          limit: QQ_SEARCH_PAGE_SIZE,
           offset: 0,
         });
       } catch (e) {
@@ -403,9 +415,57 @@ export default {
         return;
       }
       this.qqTracks = tracks;
+      this.qqOffset = tracks.length;
       // total 未知或非法时保持 null 由组件隐藏，绝不拿已加载条数冒充总数
       const total = response.data.total;
       this.qqTotal = Number.isFinite(total) && total >= 0 ? total : null;
+      // total 未知时按本页是否取满判断是否还有下一页
+      this.qqHasMore =
+        this.qqTotal !== null
+          ? this.qqOffset < this.qqTotal
+          : tracks.length >= QQ_SEARCH_PAGE_SIZE;
+    },
+    async loadMoreQQ() {
+      if (this.qqLoadingMore || !this.qqHasMore) return;
+      const generation = this.generation;
+      this.qqLoadingMore = true;
+      let response = null;
+      try {
+        response = await invokeProvider('qq', 'search.tracks', {
+          keywords: this.keywords,
+          limit: QQ_SEARCH_PAGE_SIZE,
+          offset: this.qqOffset,
+        });
+      } catch (e) {
+        response = null;
+      }
+      if (generation !== this.generation) return;
+      this.qqLoadingMore = false;
+      if (!response?.ok) {
+        this.showQQError(response?.error?.code);
+        return;
+      }
+      const tracks = response.data?.tracks;
+      if (
+        !Array.isArray(tracks) ||
+        !tracks.every(track => track && typeof track === 'object')
+      ) {
+        this.showQQError('PARSE_ERROR');
+        return;
+      }
+      // 追加去重：上游翻页可能重复同一条
+      const known = new Set(this.qqTracks.map(track => String(track.id)));
+      const merged = this.qqTracks.concat(
+        tracks.filter(track => !known.has(String(track.id)))
+      );
+      this.qqTracks = merged;
+      this.qqOffset += tracks.length;
+      const total = response.data.total;
+      this.qqTotal = Number.isFinite(total) && total >= 0 ? total : null;
+      this.qqHasMore =
+        this.qqTotal !== null
+          ? this.qqOffset < this.qqTotal
+          : tracks.length >= QQ_SEARCH_PAGE_SIZE;
     },
     showQQError(code) {
       this.qqTracks = [];

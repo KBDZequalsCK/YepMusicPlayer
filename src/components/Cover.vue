@@ -41,7 +41,8 @@ import { normalizeImageUrl, placeholderImage } from '@/utils/imageUrl';
 export default {
   components: { AppImage },
   props: {
-    id: { type: Number, required: true },
+    // QQ 歌单 id 是字符串，网易云是数字
+    id: { type: [Number, String], required: true },
     type: { type: String, required: true },
     imageUrl: { type: String, required: true },
     // 0 = 保留上游已带的尺寸参数（详情页传的是 1024）；网格由 CoverRow 传 512

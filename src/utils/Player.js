@@ -615,9 +615,17 @@ export default class {
     });
   }
   _getAudioSourceFromQQ(track, epoch = this._playbackEpoch) {
+    // QQ 音质档位：128000 → standard、320000 → higher、flac → flac（不可用时上游降级）
+    const musicQuality = store.state.settings?.musicQuality || '320000';
+    const qualityMap = {
+      128000: 'standard',
+      320000: 'higher',
+      flac: 'flac',
+    };
     return invokeProvider('qq', 'track.playUrl', {
       id: String(track.id),
       ...(track.mediaMid ? { mediaMid: track.mediaMid } : {}),
+      quality: qualityMap[musicQuality] || 'higher',
     }).then(result => {
       if (epoch !== this._playbackEpoch) return null;
       this._lastQQPlayError =
@@ -1625,5 +1633,37 @@ export default class {
   }
   removeTrackFromQueue(index) {
     this._playNextList.splice(index, 1);
+  }
+  // QQ 队列按来源隔离在 _qqQueue，删除要同步修正 _qqCurrent 与 _list 镜像
+  removeQQTrackFromQueue(index) {
+    if (!this.isQQQueue) return false;
+    const position = Number(index);
+    if (
+      !Number.isInteger(position) ||
+      position < 0 ||
+      position >= this._qqQueue.length
+    ) {
+      return false;
+    }
+    if (position === this._qqCurrent) {
+      store.dispatch('showToast', '正在播放的歌曲不能从队列中移除');
+      return false;
+    }
+    this._qqQueue = this._qqQueue.filter((_, item) => item !== position);
+    if (position < this._qqCurrent) {
+      this._qqCurrent -= 1;
+    }
+    this._list = this._qqQueue.map(item => item.id);
+    this._current = this._qqCurrent;
+    return true;
+  }
+  // 清空当前曲目之后的队列（对应网易云的“清除插队队列”）
+  clearQQQueueAfterCurrent() {
+    if (!this.isQQQueue) return false;
+    if (this._qqQueue.length <= this._qqCurrent + 1) return false;
+    this._qqQueue = this._qqQueue.slice(0, this._qqCurrent + 1);
+    this._list = this._qqQueue.map(item => item.id);
+    this._current = this._qqCurrent;
+    return true;
   }
 }

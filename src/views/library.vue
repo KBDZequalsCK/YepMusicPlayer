@@ -224,6 +224,15 @@
           fallback="avatar"
           :lazy="false"
         />{{ qqUser.nickname || 'QQ音乐用户' }}
+        <button
+          type="button"
+          class="tab-button qq-create-playlist"
+          :disabled="qqCreating"
+          @click="openQQCreatePlaylist"
+        >
+          <svg-icon icon-class="plus" />
+          {{ qqCreating ? '创建中...' : $t('library.newPlayList') }}
+        </button>
       </h1>
       <div v-if="qqProfileError" class="qq-profile-status">
         <span>{{ qqProfileError }}</span>
@@ -240,6 +249,17 @@
         v-else
         :playlists="qqPlaylists"
         :loading="qqLoading"
+      />
+      <ModalPlaylistInfo
+        :show="qqPlaylistModal.show"
+        title="新建歌单"
+        confirm-text="创建"
+        :initial-name="qqPlaylistModal.name"
+        :initial-desc="qqPlaylistModal.desc"
+        :saving="qqPlaylistModal.saving"
+        :error-text="qqPlaylistModal.error"
+        @close="closeQQPlaylistModal"
+        @submit="submitQQCreatePlaylist"
       />
     </div>
   </div>
@@ -260,6 +280,7 @@ import {
 } from '@/services/music';
 
 import ContextMenu from '@/components/ContextMenu.vue';
+import ModalPlaylistInfo from '@/components/ModalPlaylistInfo.vue';
 import TrackList from '@/components/TrackList.vue';
 import CoverRow from '@/components/CoverRow.vue';
 import SvgIcon from '@/components/SvgIcon.vue';
@@ -312,6 +333,7 @@ export default {
     AppImage,
     ContextMenu,
     ReadOnlyPlaylistGrid,
+    ModalPlaylistInfo,
   },
   data() {
     return {
@@ -328,6 +350,14 @@ export default {
       qqError: '',
       qqExpired: false,
       qqProfileError: '',
+      qqPlaylistModal: {
+        show: false,
+        name: '',
+        desc: '',
+        saving: false,
+        error: '',
+      },
+      qqCreating: false,
     };
   },
   computed: {
@@ -616,6 +646,62 @@ export default {
         }
       });
     },
+    openQQCreatePlaylist() {
+      this.qqPlaylistModal = {
+        show: true,
+        name: '',
+        desc: '',
+        saving: false,
+        error: '',
+      };
+    },
+    closeQQPlaylistModal() {
+      this.qqPlaylistModal = {
+        ...this.qqPlaylistModal,
+        show: false,
+        saving: false,
+        error: '',
+      };
+    },
+    async submitQQCreatePlaylist(payload) {
+      if (this.qqCreating) return;
+      const name = (payload && payload.name) || '';
+      if (!name) {
+        this.qqPlaylistModal = {
+          ...this.qqPlaylistModal,
+          error: '歌单名称不能为空',
+        };
+        return;
+      }
+      this.qqCreating = true;
+      this.qqPlaylistModal = {
+        ...this.qqPlaylistModal,
+        saving: true,
+        error: '',
+      };
+      try {
+        const response = await invokeProvider('qq', 'playlist.create', {
+          name,
+          desc: (payload && payload.desc) || '',
+        });
+        if (!response || !response.ok) {
+          throw new Error(
+            (response && response.error && response.error.code) || '创建失败'
+          );
+        }
+        this.closeQQPlaylistModal();
+        this.qqCreating = false;
+        this.showToast('歌单已创建');
+        this.scheduleLoad();
+      } catch (error) {
+        this.qqCreating = false;
+        this.qqPlaylistModal = {
+          ...this.qqPlaylistModal,
+          saving: false,
+          error: (error && error.message) || '创建歌单失败，请稍后重试',
+        };
+      }
+    },
     openAddPlaylistModal() {
       if (!isAccountLoggedIn()) {
         this.showToast(locale.t('toast.needToLogin'));
@@ -859,6 +945,16 @@ button.playHistory-button--selected {
   font-weight: 700;
   &:active {
     transform: none;
+  }
+}
+
+/* QQ 音乐库的「新建歌单」与网易云共用 .tab-button 样式 */
+.qq-create-playlist {
+  margin-left: 16px;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 }
 

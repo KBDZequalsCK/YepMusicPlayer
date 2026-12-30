@@ -139,6 +139,11 @@ export const ACTION_WHITELIST = Object.freeze({
         minLength: 1,
         maxLength: 64,
       },
+      quality: {
+        type: PARAM_TYPES.STRING,
+        minLength: 1,
+        maxLength: 16,
+      },
     },
   },
   'track.lyric': {
@@ -172,6 +177,72 @@ export const ACTION_WHITELIST = Object.freeze({
   },
   'playlist.writable': { phase: 'P1', params: {} },
   'playlist.addTrack': {
+    phase: 'P1',
+    params: {
+      playlistId: {
+        type: PARAM_TYPES.STRING_OR_NUMBER,
+        required: true,
+        minLength: 1,
+      },
+      id: {
+        type: PARAM_TYPES.STRING,
+        required: true,
+        minLength: 1,
+        maxLength: 64,
+        trim: true,
+      },
+    },
+  },
+  'playlist.create': {
+    phase: 'P1',
+    params: {
+      name: {
+        type: PARAM_TYPES.STRING,
+        required: true,
+        minLength: 1,
+        maxLength: 40,
+        trim: true,
+      },
+      desc: {
+        type: PARAM_TYPES.STRING,
+        maxLength: 200,
+        trim: true,
+      },
+    },
+  },
+  'playlist.update': {
+    phase: 'P1',
+    params: {
+      id: {
+        type: PARAM_TYPES.STRING_OR_NUMBER,
+        required: true,
+        minLength: 1,
+      },
+      name: {
+        type: PARAM_TYPES.STRING,
+        required: true,
+        minLength: 1,
+        maxLength: 40,
+        trim: true,
+      },
+      desc: {
+        type: PARAM_TYPES.STRING,
+        maxLength: 200,
+        trim: true,
+      },
+    },
+  },
+  'playlist.delete': {
+    phase: 'P1',
+    params: {
+      id: {
+        type: PARAM_TYPES.STRING_OR_NUMBER,
+        required: true,
+        minLength: 1,
+      },
+    },
+  },
+  'playlist.removeTrack': {
     phase: 'P1',
     params: {
       playlistId: {
