@@ -1,1 +1,119 @@
-bmFtZTogUmVsZWFzZQoKZW52OgogIFlBUk5fSU5TVEFMTF9OT1BUOiB5YXJuIGFkZCAtLWlnbm9yZS1wbGF0Zm9ybSAtLWlnbm9yZS1vcHRpb25hbAoKb246CiAgcHVzaDoKICAgIGJyYW5jaGVzOgogICAgICAtIG1hc3RlcgogICAgdGFnczoKICAgICAgLSB2KgogIHdvcmtmbG93X2Rpc3BhdGNoOgoKIyDku5PlupPpu5jorqQgR0lUSFVCX1RPS0VOIOadg+mZkOS4uiByZWFk77yIR2l0SHViIOaWsOS7k+W6k+m7mOiupO+8ie+8jOWPkSBSZWxlYXNlIOmcgOimgeaYvuW8j+WjsOaYjuWGmeadg+mZkApwZXJtaXNzaW9uczoKICBjb250ZW50czogd3JpdGUKCmpvYnM6CiAgcmVsZWFzZToKICAgIHJ1bnMtb246ICR7eyBtYXRyaXgub3MgfX0KCiAgICBzdHJhdGVneToKICAgICAgIyDljZXlubPlj7Dlj5HluIPlpLHotKXkuI3ov57luKblj5bmtojlhbbku5blubPlj7AKICAgICAgZmFpbC1mYXN0OiBmYWxzZQogICAgICBtYXRyaXg6CiAgICAgICAgIyBtYWNPUyDlm7rlrprnlKggSW50ZWwgcnVubmVy77yM6YG/5YWNIG1hY29zLWxhdGVzdCAoYXJtNjQpIOaOkumYn+i2heaXtgogICAgICAgIG9zOiBbbWFjb3MtMjYtaW50ZWwsIHdpbmRvd3MtbGF0ZXN0LCB1YnVudHUtMjIuMDRdCgogICAgc3RlcHM6CiAgICAgIC0gbmFtZTogQ2hlY2sgb3V0IEdpdCByZXBvc2l0b3J5CiAgICAgICAgdXNlczogYWN0aW9ucy9jaGVja291dEB2MwogICAgICAgIHdpdGg6CiAgICAgICAgICBzdWJtb2R1bGVzOiAncmVjdXJzaXZlJwoKICAgICAgLSBuYW1lOiBJbnN0YWxsIE5vZGUuanMsIE5QTSBhbmQgWWFybgogICAgICAgIHVzZXM6IGFjdGlvbnMvc2V0dXAtbm9kZUB2MwogICAgICAgIHdpdGg6CiAgICAgICAgICBub2RlLXZlcnNpb246IDE2CiAgICAgICAgICBjYWNoZTogJ3lhcm4nCgogICAgICAtIG5hbWU6IEluc3RhbGwgUlBNICYgUGFjbWFuIChvbiBVYnVudHUpCiAgICAgICAgaWY6IHJ1bm5lci5vcyA9PSAnTGludXgnCiAgICAgICAgcnVuOiB8CiAgICAgICAgICBzdWRvIGFwdC1nZXQgdXBkYXRlICYmCiAgICAgICAgICBzdWRvIGFwdC1nZXQgaW5zdGFsbCAtLW5vLWluc3RhbGwtcmVjb21tZW5kcyAteSBycG0gJiYKICAgICAgICAgIHN1ZG8gYXB0LWdldCBpbnN0YWxsIC0tbm8taW5zdGFsbC1yZWNvbW1lbmRzIC15IGxpYmFyY2hpdmUtdG9vbHMgJiYKICAgICAgICAgIHN1ZG8gYXB0LWdldCBpbnN0YWxsIC0tbm8taW5zdGFsbC1yZWNvbW1lbmRzIC15IGxpYm9wZW5qcDItdG9vbHMKCiAgICAgIC0gaWQ6IGdldF91bm1fdmVyc2lvbgogICAgICAgIG5hbWU6IEdldCB0aGUgaW5zdGFsbGVkIFVOTSB2ZXJzaW9uCiAgICAgICAgcnVuOiB8CiAgICAgICAgICB5YXJuIC0taWdub3JlLW9wdGlvbmFsCiAgICAgICAgICB1bm1fdmVyc2lvbj0kKG5vZGUgLWUgImNvbnNvbGUubG9nKHJlcXVpcmUoJy4vbm9kZV9tb2R1bGVzL0B1bmJsb2NrbmV0ZWFzZW11c2ljL3J1c3QtbmFwaS9wYWNrYWdlLmpzb24nKS52ZXJzaW9uKSIpCiAgICAgICAgICBlY2hvICJ1bm12ZXI9JHt1bm1fdmVyc2lvbn0iID4+ICIkR0lUSFVCX09VVFBVVCIKICAgICAgICBzaGVsbDogYmFzaAoKICAgICAgLSBuYW1lOiBJbnN0YWxsIFVOTSBkZXBlbmRlbmNpZXMgZm9yIFdpbmRvd3MKICAgICAgICBpZjogcnVubmVyLm9zID09ICdXaW5kb3dzJwogICAgICAgIHJ1bjogfAogICAgICAgICAgJHt7IGVudi5ZQVJOX0lOU1RBTExfTk9QVCB9fSBcCiAgICAgICAgICAgIEB1bmJsb2NrbmV0ZWFzZW11c2ljL3J1c3QtbmFwaS13aW4zMi14NjQtbXN2Y0Ake3tzdGVwcy5nZXRfdW5tX3ZlcnNpb24ub3V0cHV0cy51bm12ZXJ9fQogICAgICAgIHNoZWxsOiBiYXNoCgogICAgICAtIG5hbWU6IEluc3RhbGwgVU5NIGRlcGVuZGVuY2llcyBmb3IgbWFjT1MKICAgICAgICBpZjogcnVubmVyLm9zID09ICdtYWNPUycKICAgICAgICBydW46IHwKICAgICAgICAgICR7eyBlbnYuWUFSTl9JTlNUQUxMX05PUFQgfX0gXAogICAgICAgICAgICBAdW5ibG9ja25ldGVhc2VtdXNpYy9ydXN0LW5hcGktZGFyd2luLXg2NEAke3tzdGVwcy5nZXRfdW5tX3ZlcnNpb24ub3V0cHV0cy51bm12ZXJ9fSBcCiAgICAgICAgICAgIEB1bmJsb2NrbmV0ZWFzZW11c2ljL3J1c3QtbmFwaS1kYXJ3aW4tYXJtNjRAJHt7c3RlcHMuZ2V0X3VubV92ZXJzaW9uLm91dHB1dHMudW5tdmVyfX0gXAogICAgICAgICAgICBkbWctbGljZW5zZQogICAgICAgIHNoZWxsOiBiYXNoCgogICAgICAtIG5hbWU6IEluc3RhbGwgVU5NIGRlcGVuZGVuY2llcyBmb3IgTGludXgKICAgICAgICBpZjogcnVubmVyLm9zID09ICdMaW51eCcKICAgICAgICBydW46IHwKICAgICAgICAgICR7eyBlbnYuWUFSTl9JTlNUQUxMX05PUFQgfX0gXAogICAgICAgICAgICBAdW5ibG9ja25ldGVhc2VtdXNpYy9ydXN0LW5hcGktbGludXgteDY0LWdudUAke3tzdGVwcy5nZXRfdW5tX3ZlcnNpb24ub3V0cHV0cy51bm12ZXJ9fSBcCiAgICAgICAgICAgIEB1bmJsb2NrbmV0ZWFzZW11c2ljL3J1c3QtbmFwaS1saW51eC1hcm02NC1nbnVAJHt7c3RlcHMuZ2V0X3VubV92ZXJzaW9uLm91dHB1dHMudW5tdmVyfX0gXAogICAgICAgICAgICBAdW5ibG9ja25ldGVhc2VtdXNpYy9ydXN0LW5hcGktbGludXgtYXJtLWdudWVhYmloZkAke3tzdGVwcy5nZXRfdW5tX3ZlcnNpb24ub3V0cHV0cy51bm12ZXJ9fQogICAgICAgIHNoZWxsOiBiYXNoCgogICAgICAtIG5hbWU6IEJ1aWxkL3JlbGVhc2UgRWxlY3Ryb24gYXBwCiAgICAgICAgdXNlczogc2FtdWVsbWV1bGkvYWN0aW9uLWVsZWN0cm9uLWJ1aWxkZXJAdjEuNi4wCiAgICAgICAgZW52OgogICAgICAgICAgVlVFX0FQUF9ORVRFQVNFX0FQSV9VUkw6IC9hcGkKICAgICAgICAgIFZVRV9BUFBfRUxFQ1RST05fQVBJX1VSTDogL2FwaQogICAgICAgICAgVlVFX0FQUF9FTEVDVFJPTl9BUElfVVJMX0RFVjogaHR0cDovLzEyNy4wLjAuMToxMDc1NAogICAgICAgICAgIyBMYXN0LmZtIOeahOWHreaNruaUvuWcqOS7k+W6kyBzZWNyZXQg6YeM77yM5LiN5YaZ6L+b5bel5L2c5rWB5paH5Lu277yM5Lmf5bCx5LiN5LyaCiAgICAgICAgICAjIOWHuueOsOWcqCBDSSDml6Xlv5fkuK3jgIIKICAgICAgICAgIFZVRV9BUFBfTEFTVEZNX0FQSV9LRVk6ICR7eyBzZWNyZXRzLlZVRV9BUFBfTEFTVEZNX0FQSV9LRVkgfX0KICAgICAgICAgIFZVRV9BUFBfTEFTVEZNX0FQSV9TSEFSRURfU0VDUkVUOiAke3sgc2VjcmV0cy5WVUVfQVBQX0xBU1RGTV9BUElfU0hBUkVEX1NFQ1JFVCB9fQogICAgICAgIHdpdGg6CiAgICAgICAgICAjIOeUqOS7k+W6k+iHquW4pueahCBHSVRIVUJfVE9LRU7vvIh3b3JrZmxvdyDpobblsYLlt7Llo7DmmI4gY29udGVudHM6IHdyaXRl77yJ77yMCiAgICAgICAgICAjIOS4jeS+nei1luS4gOS4quW5tuS4jeWtmOWcqOeahCBnaXRodWJfdG9rZW4gc2VjcmV044CCCiAgICAgICAgICBnaXRodWJfdG9rZW46ICR7eyBzZWNyZXRzLkdJVEhVQl9UT0tFTiB9fQoKICAgICAgICAgICMgSWYgdGhlIGNvbW1pdCBpcyB0YWdnZWQgd2l0aCBhIHZlcnNpb24gKGUuZy4gInYxLjAuMCIpLAogICAgICAgICAgIyByZWxlYXNlIHRoZSBhcHAgYWZ0ZXIgYnVpbGRpbmcKICAgICAgICAgIHJlbGVhc2U6ICR7eyBzdGFydHNXaXRoKGdpdGh1Yi5yZWYsICdyZWZzL3RhZ3MvdicpIH19CgogICAgICAgICAgdXNlX3Z1ZV9jbGk6IHRydWUKCiAgICAgIC0gdXNlczogYWN0aW9ucy91cGxvYWQtYXJ0aWZhY3RAdjQKICAgICAgICB3aXRoOgogICAgICAgICAgbmFtZTogWWVwTXVzaWNQbGF5ZXItbWFjCiAgICAgICAgICBwYXRoOiBkaXN0X2VsZWN0cm9uLyoteDY0LmRtZwogICAgICAgICAgaWYtbm8tZmlsZXMtZm91bmQ6IGlnbm9yZQoKICAgICAgLSB1c2VzOiBhY3Rpb25zL3VwbG9hZC1hcnRpZmFjdEB2NAogICAgICAgIHdpdGg6CiAgICAgICAgICBuYW1lOiBZZXBNdXNpY1BsYXllci13aW4KICAgICAgICAgIHBhdGg6IGRpc3RfZWxlY3Ryb24vKlNldHVwKi5leGUKICAgICAgICAgIGlmLW5vLWZpbGVzLWZvdW5kOiBpZ25vcmUKCiAgICAgIC0gdXNlczogYWN0aW9ucy91cGxvYWQtYXJ0aWZhY3RAdjQKICAgICAgICB3aXRoOgogICAgICAgICAgbmFtZTogWWVwTXVzaWNQbGF5ZXItbGludXgKICAgICAgICAgIHBhdGg6IGRpc3RfZWxlY3Ryb24vKi5BcHBJbWFnZQogICAgICAgICAgaWYtbm8tZmlsZXMtZm91bmQ6IGlnbm9yZQo=
+name: Release
+
+env:
+  YARN_INSTALL_NOPT: yarn add --ignore-platform --ignore-optional
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - v*
+  workflow_dispatch:
+
+# 仓库默认 GITHUB_TOKEN 权限为 read（GitHub 新仓库默认），发 Release 需要显式声明写权限
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      # 单平台发布失败不连带取消其他平台
+      fail-fast: false
+      matrix:
+        # macOS 固定用 Intel runner，避免 macos-latest (arm64) 排队超时
+        os: [macos-26-intel, windows-latest, ubuntu-22.04]
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v3
+        with:
+          submodules: 'recursive'
+
+      - name: Install Node.js, NPM and Yarn
+        uses: actions/setup-node@v3
+        with:
+          node-version: 16
+          cache: 'yarn'
+
+      - name: Install RPM & Pacman (on Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update &&
+          sudo apt-get install --no-install-recommends -y rpm &&
+          sudo apt-get install --no-install-recommends -y libarchive-tools &&
+          sudo apt-get install --no-install-recommends -y libopenjp2-tools
+
+      - id: get_unm_version
+        name: Get the installed UNM version
+        run: |
+          yarn --ignore-optional
+          unm_version=$(node -e "console.log(require('./node_modules/@unblockneteasemusic/rust-napi/package.json').version)")
+          echo "unmver=${unm_version}" >> "$GITHUB_OUTPUT"
+        shell: bash
+
+      - name: Install UNM dependencies for Windows
+        if: runner.os == 'Windows'
+        run: |
+          ${{ env.YARN_INSTALL_NOPT }} \
+            @unblockneteasemusic/rust-napi-win32-x64-msvc@${{steps.get_unm_version.outputs.unmver}}
+        shell: bash
+
+      - name: Install UNM dependencies for macOS
+        if: runner.os == 'macOS'
+        run: |
+          ${{ env.YARN_INSTALL_NOPT }} \
+            @unblockneteasemusic/rust-napi-darwin-x64@${{steps.get_unm_version.outputs.unmver}} \
+            @unblockneteasemusic/rust-napi-darwin-arm64@${{steps.get_unm_version.outputs.unmver}} \
+            dmg-license
+        shell: bash
+
+      - name: Install UNM dependencies for Linux
+        if: runner.os == 'Linux'
+        run: |
+          ${{ env.YARN_INSTALL_NOPT }} \
+            @unblockneteasemusic/rust-napi-linux-x64-gnu@${{steps.get_unm_version.outputs.unmver}} \
+            @unblockneteasemusic/rust-napi-linux-arm64-gnu@${{steps.get_unm_version.outputs.unmver}} \
+            @unblockneteasemusic/rust-napi-linux-arm-gnueabihf@${{steps.get_unm_version.outputs.unmver}}
+        shell: bash
+
+      - name: Build/release Electron app
+        uses: samuelmeuli/action-electron-builder@v1.6.0
+        env:
+          VUE_APP_NETEASE_API_URL: /api
+          VUE_APP_ELECTRON_API_URL: /api
+          VUE_APP_ELECTRON_API_URL_DEV: http://127.0.0.1:10754
+          # Last.fm 的凭据放在仓库 secret 里，不写进工作流文件，也就不会
+          # 出现在 CI 日志中。
+          VUE_APP_LASTFM_API_KEY: ${{ secrets.VUE_APP_LASTFM_API_KEY }}
+          VUE_APP_LASTFM_API_SHARED_SECRET: ${{ secrets.VUE_APP_LASTFM_API_SHARED_SECRET }}
+        with:
+          # 用仓库自带的 GITHUB_TOKEN（workflow 顶层已声明 contents: write），
+          # 不依赖一个并不存在的 github_token secret。
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+          # If the commit is tagged with a version (e.g. "v1.0.0"),
+          # release the app after building
+          release: ${{ startsWith(github.ref, 'refs/tags/v') }}
+
+          use_vue_cli: true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YepMusicPlayer-mac
+          path: dist_electron/*-x64.dmg
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YepMusicPlayer-win
+          path: dist_electron/*Setup*.exe
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YepMusicPlayer-linux
+          path: dist_electron/*.AppImage
+          if-no-files-found: ignore
