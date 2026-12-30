@@ -4,7 +4,7 @@
 
 ## 项目概况
 
-- **YepMusicPlayer** `0.4.11`：基于 YesPlayMusic 0.4.11 的跨平台桌面 / 网页音乐播放器（支持 macOS、Windows、Linux 桌面端与网页构建；Windows 支持已在当前二开代码上恢复）。
+- **YepMusicPlayer** `0.4.12`（2026-12-30 起 `package.json` 版本升至 `0.4.12` 用于发新版 Release）：基于 YesPlayMusic 0.4.11 的跨平台桌面 / 网页音乐播放器（支持 macOS、Windows、Linux 桌面端与网页构建；Windows 支持已在当前二开代码上恢复）。
 - 技术栈：Vue 2.6 + Vuex 3 + Vue Router 3 + vue-cli 4（webpack 4）+ Electron 13.6.9 + electron-builder 23 + Howler + Dexie（IndexedDB）。
 - 已实现：网易云音乐（扫码登录、搜索、歌单、专辑、歌手、MV、云盘）、QQ 音乐（扫码登录、游客浏览、平台切换、搜索 / 歌单 / 详情、`track.playUrl` 播放、登录后喜欢与收藏到自建歌单）；网易云与 QQ 歌曲均支持喜欢/取消喜欢、收藏到歌单、加入当前播放列表与下一首播放（队列严格按平台隔离）；歌词、私人 FM、每日推荐、Last.fm Scrobble、外观与快捷键、Touch Bar（仅 macOS）/ 托盘。
 - 仓库：`https://github.com/KBDZequalsCK/YepMusicPlayer`，分支 `master`。
